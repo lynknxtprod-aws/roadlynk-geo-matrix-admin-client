@@ -1,0 +1,82 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* RoadLynk visual tokens copied from the supplied Next.js frontend. */
+:root {
+  --radius: 0.875rem;
+  --background: 0.983 0.003 258;
+  --foreground: 0.185 0.008 260;
+  --card: 1 0 0;
+  --primary: 0.183 0 0;
+  --primary-foreground: 0.985 0 0;
+  --secondary: 0.972 0.002 264;
+  --secondary-foreground: 0.269 0 0;
+  --muted: 0.968 0.002 264;
+  --muted-foreground: 0.554 0.017 264;
+  --accent: 0.577 0.235 27.6;
+  --accent-foreground: 0.99 0 0;
+  --destructive: 0.577 0.245 27.325;
+  --destructive-foreground: 0.984 0.003 247.858;
+  --border: 0.917 0.004 264;
+  --input: 0.898 0.004 264;
+  --ring: 0.577 0.235 27.6;
+  --gradient-accent: linear-gradient(
+    135deg,
+    oklch(0.617 0.222 27.4) 0%,
+    oklch(0.52 0.2 22) 100%
+  );
+  --font-sans: "IBM Plex Sans";
+  --font-logo: "Poppins";
+}
+
+@layer base {
+  * {
+    border-color: oklch(var(--border));
+  }
+  html {
+    min-width: 320px;
+  }
+  body {
+    min-height: 100vh;
+    background-color: oklch(var(--background));
+    color: oklch(var(--foreground));
+    font-family: var(--font-sans), ui-sans-serif, system-ui, sans-serif;
+    -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    letter-spacing: -0.02em;
+  }
+  button,
+  input,
+  select,
+  textarea {
+    font: inherit;
+  }
+}
+
+@layer utilities {
+  .eyebrow {
+    font-size: 0.66rem;
+    font-weight: 600;
+    letter-spacing: 0.18em;
+    text-transform: uppercase;
+  }
+  .accent-fill {
+    background-image: var(--gradient-accent);
+    color: oklch(var(--accent-foreground));
+  }
+}
+
+.leaflet-container {
+  isolation: isolate;
+  font-family: inherit;
+}
+.map-draw.leaflet-container,
+.map-draw .leaflet-interactive {
+  cursor: crosshair;
+}

@@ -1,0 +1,29 @@
+{
+  "name": "roadlynk-admin-react",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --host 0.0.0.0 --port 5001",
+    "build": "vite build",
+    "preview": "vite preview --host 0.0.0.0 --port 5001"
+  },
+  "dependencies": {
+    "@geoman-io/leaflet-geoman-free": "2.20.2",
+    "axios": "^1.13.2",
+    "leaflet": "1.9.4",
+    "lucide-react": "1.45.0",
+    "react": "19.3.1",
+    "react-dom": "19.3.1",
+    "react-leaflet": "5.0.0",
+    "react-router-dom": "^7.9.6",
+    "swr": "2.5.1"
+  },
+  "devDependencies": {
+    "@vitejs/plugin-react": "^5.1.1",
+    "autoprefixer": "10.6.1",
+    "postcss": "8.5.31",
+    "tailwindcss": "3.4.19",
+    "vite": "^7.2.2"
+  }
+}
