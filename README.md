@@ -25,7 +25,7 @@ Map tiles are provided by OpenStreetMap. The map requires an internet connection
 
 ## API conventions
 
-Components use feature-level API modules and the shared `api` / `http` client from `src/lib/api/http.js`. Local development uses `/backend/*` and Vite's proxy to forward to `API_PROXY_TARGET` (defaults to `http://localhost:3000`) while removing the `/backend` prefix. Production hosting must provide an equivalent reverse proxy for `/backend/*`, or configure `VITE_API_BASE_URL` and enable the appropriate backend CORS policy.
+Components use feature-level API modules and the shared `api` / `http` client from `src/lib/api/http.js`. Local development calls `/api/*` on the dev server and Vite's proxy forwards it unchanged to `API_PROXY_TARGET` (defaults to `http://localhost:3000`). Production hosting must provide an equivalent reverse proxy for `/api/*`, or configure `VITE_API_BASE_URL` and enable the appropriate backend CORS policy.
 
 ## Run locally
 

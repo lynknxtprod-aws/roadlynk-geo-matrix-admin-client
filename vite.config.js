@@ -15,10 +15,9 @@ export default defineConfig(({ mode }) => {
       port: 5001,
       proxy: {
         // Keeps the backend origin out of browser code during local development.
-        "/backend": {
+        "/api": {
           target: apiTarget,
           changeOrigin: true,
-          rewrite: (path) => path.replace(/^\/backend/, ""),
         },
       },
     },

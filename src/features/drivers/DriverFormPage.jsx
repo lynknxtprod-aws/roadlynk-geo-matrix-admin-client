@@ -71,7 +71,10 @@ export function DriverFormPage() {
     mobileNumber: "",
     email: "",
     licenceNumber: "",
+    password: "",
   });
+  // Until the admin types their own password, it mirrors the mobile number.
+  const [passwordEdited, setPasswordEdited] = useState(false);
   const [touched, setTouched] = useState({});
   const [submitted, setSubmitted] = useState(false);
   const [serverErrors, setServerErrors] = useState({});
@@ -84,6 +87,15 @@ export function DriverFormPage() {
     setValues((current) => ({ ...current, [key]: value }));
     setServerErrors((current) => ({ ...current, [key]: "" }));
     setFormError("");
+  };
+  const updateMobile = (value) => {
+    update("mobileNumber", value);
+    if (!passwordEdited) update("password", normalizeMobile(value));
+  };
+  const updatePassword = (value) => {
+    update("password", value);
+    // Clearing the field hands control back to the mobile number.
+    setPasswordEdited(value !== "");
   };
 
   const submit = async (event) => {
@@ -102,6 +114,7 @@ export function DriverFormPage() {
         mobileNumber: normalizeMobile(values.mobileNumber),
         email: values.email.trim().toLowerCase(),
         licenceNumber: normalizeLicence(values.licenceNumber),
+        password: values.password,
       });
       await mutateCache(
         (key) =>
@@ -174,7 +187,7 @@ export function DriverFormPage() {
               label="Mobile number"
               name="mobileNumber"
               value={values.mobileNumber}
-              onChange={(event) => update("mobileNumber", event.target.value)}
+              onChange={(event) => updateMobile(event.target.value)}
               onBlur={() =>
                 setTouched((current) => ({ ...current, mobileNumber: true }))
               }
@@ -210,6 +223,24 @@ export function DriverFormPage() {
               error={errorFor("licenceNumber")}
               hint="State code + RTO code + licence number."
               // placeholder="TN01 20190012345"
+              mono
+              className="sm:col-span-2"
+            />
+            <Field
+              label="Password"
+              name="password"
+              value={values.password}
+              onChange={(event) => updatePassword(event.target.value)}
+              onBlur={() =>
+                setTouched((current) => ({ ...current, password: true }))
+              }
+              error={errorFor("password")}
+              hint={
+                passwordEdited
+                  ? "Custom password. Clear the field to use the mobile number again."
+                  : "Defaults to the mobile number. Type to set a different one."
+              }
+              autoComplete="new-password"
               mono
               className="sm:col-span-2"
             />

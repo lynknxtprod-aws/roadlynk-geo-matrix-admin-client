@@ -1,71 +1,53 @@
-import axios from "axios";
+/**
+ * Public API entry point
+ * ----------------------
+ * Feature modules import from here and nowhere else in `lib/api`:
+ *
+ *   import { api, ApiError } from "../../lib/api/http.js";
+ *
+ * Module layout:
+ *   config.js        base URL, timeout, auth endpoint paths
+ *   errors.js        ApiError and the Axios → ApiError conversion
+ *   tokenRefresh.js  refresh-token exchange (one shared refresh at a time)
+ *   client.js        the Axios instance and its auth/retry interceptors
+ *   http.js          this file: the public surface
+ */
+import { http } from "./client.js";
 
-const API_BASE_URL = (import.meta.env.VITE_API_BASE_URL || "/backend").replace(
-  /\/$/,
-  "",
-);
+export { http } from "./client.js";
+export { ApiError } from "./errors.js";
+export { AUTH_ENDPOINTS } from "./config.js";
+export { extractTokens } from "./tokenRefresh.js";
 
-export class ApiError extends Error {
-  constructor(message, status = 0, details = {}, cause) {
-    const responseDetails = details?.details ?? details;
-    const readableMessage =
-      typeof message === "string"
-        ? message
-        : typeof message?.message === "string"
-          ? message.message
-          : "Request failed.";
-    super(readableMessage, cause ? { cause } : undefined);
-    this.name = "ApiError";
-    this.status = status;
-    this.missing = responseDetails?.missing ?? [];
-    this.invalid = responseDetails?.invalid ?? [];
-    this.duplicate = responseDetails?.duplicate;
-    this.details = details;
-  }
-}
-
-export const http = axios.create({
-  baseURL: API_BASE_URL,
-  timeout: 20_000,
-  headers: { Accept: "application/json" },
-});
-
-http.interceptors.request.use((config) => {
-  if (config.data && !(config.data instanceof FormData))
-    config.headers["Content-Type"] = "application/json";
-  return config;
-});
-
-http.interceptors.response.use(
-  (response) => response,
-  (error) => {
-    if (!error.response)
-      return Promise.reject(
-        new ApiError(
-          "Unable to reach the RoadLynk server. Check your connection.",
-          0,
-          {},
-          error,
-        ),
-      );
-    const { status, data } = error.response;
-    const message =
-      data?.error?.message ||
-      (typeof data?.error === "string" ? data.error : undefined) ||
-      data?.message ||
-      (status >= 500
-        ? `The server could not complete the request (HTTP ${status}).`
-        : `Request failed (HTTP ${status}).`);
-    return Promise.reject(new ApiError(message, status, data, error));
-  },
-);
-
-// Feature API modules use these helpers; UI components do not import Axios directly.
+/**
+ * Small wrapper around `http` that returns the response BODY instead of the
+ * full Axios response, so callers write `const res = await api.get(url)` rather
+ * than `(await http.get(url)).data`.
+ *
+ * Every method:
+ *   - sends `Authorization: Bearer <accessToken>` automatically
+ *   - refreshes and retries once if the token has expired
+ *   - throws `ApiError` on failure
+ *
+ * @example
+ *   // GET with query params → /api/companies/42/drivers?page=1&limit=20
+ *   const res = await api.get(`/api/companies/${id}/drivers`, { params: { page: 1, limit: 20 } });
+ *
+ *   // POST a JSON body
+ *   const created = await api.post(`/api/companies/${id}/trucks`, { number: "TN01AB1234" });
+ *
+ *   // PATCH a partial update
+ *   await api.patch(`/api/companies/${id}`, { name: "New name" });
+ */
 export const api = {
+  /** Fetch a resource. `config.params` becomes the query string. */
   get: async (url, config) => (await http.get(url, config)).data,
+  /** Create a resource. `body` is sent as JSON (or multipart if it is FormData). */
   post: async (url, body, config) => (await http.post(url, body, config)).data,
-  patch: async (url, body, config) =>
-    (await http.patch(url, body, config)).data,
+  /** Partially update a resource: send only the fields that changed. */
+  patch: async (url, body, config) => (await http.patch(url, body, config)).data,
+  /** Replace a resource entirely. */
   put: async (url, body, config) => (await http.put(url, body, config)).data,
+  /** Delete a resource. */
   delete: async (url, config) => (await http.delete(url, config)).data,
 };

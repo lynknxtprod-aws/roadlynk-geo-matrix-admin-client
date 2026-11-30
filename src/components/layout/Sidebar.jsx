@@ -11,7 +11,9 @@ import {
   PanelLeftClose,
   PanelLeftOpen,
   X,
+  LogOut,
 } from "lucide-react";
+import { useAuth } from "../../features/auth/AuthContext.jsx";
 function buildGroups(companyId) {
   const base = companyId ? `/companies/${encodeURIComponent(companyId)}` : "";
   return [
@@ -51,6 +53,7 @@ function SidebarBody({ expanded, mobile = false, onClose, pinned, onTogglePinned
   const location = useLocation();
   const companyMatch = useMatch("/companies/:companyId/*");
   const groups = buildGroups(companyMatch?.params.companyId);
+  const { logout } = useAuth();
   return (
     <div
       className={`flex h-full flex-col border-r border-border bg-card/95 backdrop-blur-xl ${expanded ? "items-stretch" : "items-center"}`}
@@ -118,6 +121,16 @@ function SidebarBody({ expanded, mobile = false, onClose, pinned, onTogglePinned
           </div>
         ))}
       </nav>
+      <button
+        type="button"
+        onClick={logout}
+        className={`m-3 mb-2 flex h-10 items-center rounded-lg text-muted-foreground transition-colors hover:bg-secondary hover:text-foreground ${expanded ? "justify-start gap-3 self-stretch px-3" : "w-11 justify-center"}`}
+        aria-label="Log out"
+        title="Log out"
+      >
+        <LogOut className="size-[1.05rem]" />
+        {expanded && <span className="text-sm font-medium">Log out</span>}
+      </button>
       {!mobile && (
         <button
           type="button"

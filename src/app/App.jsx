@@ -1,6 +1,8 @@
 import { Navigate, Route, Routes } from "react-router-dom";
 
 import { AppShell } from "../components/layout/AppShell.jsx";
+import { LoginPage } from "../features/auth/LoginPage.jsx";
+import { RequireAuth } from "../features/auth/RequireAuth.jsx";
 
 import { CompaniesPage } from "../features/companies/CompaniesPage.jsx";
 import { CompanyFormPage } from "../features/companies/CompanyFormPage.jsx";
@@ -36,6 +38,22 @@ import { DcOverviewPage } from "../features/dcs/DcOverviewPage.jsx";
 
 
 export default function App() {
+  return (
+    <Routes>
+      <Route path="/login" element={<LoginPage />} />
+      <Route
+        path="*"
+        element={
+          <RequireAuth>
+            <ProtectedApp />
+          </RequireAuth>
+        }
+      />
+    </Routes>
+  );
+}
+
+function ProtectedApp() {
   return (
     <AppShell>
       <Routes>

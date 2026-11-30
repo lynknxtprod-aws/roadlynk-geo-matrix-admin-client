@@ -18,12 +18,13 @@ export function validateDriverForm(values) {
   const licence = normalizeLicence(values.licenceNumber);
   if (!licence) errors.licenceNumber = "Licence number is required.";
   else if (!/^[A-Z]{2}\d{2}[A-Z0-9]{9,14}$/.test(licence)) errors.licenceNumber = "Enter a valid licence number, for example TN01 20190012345.";
+  if (!values.password) errors.password = "Password is required.";
   return errors;
 }
 
 export function driverApiErrors(error) {
   const fieldErrors = {};
-  const known = ["driverName", "mobileNumber", "email", "licenceNumber"];
+  const known = ["driverName", "mobileNumber", "email", "licenceNumber", "password"];
   for (const item of [...(error?.missing || []), ...(error?.invalid || [])]) {
     const field = known.find((key) => String(item).toLowerCase().includes(key.toLowerCase()));
     if (field) fieldErrors[field] = String(item);
