@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { divIcon } from "leaflet";
 import {
+  Circle,
   CircleMarker,
   MapContainer,
   Marker,
@@ -62,12 +63,26 @@ function FitTripBounds({
   routePositions,
   from,
   to,
+  dealerZoneRadiusMeters,
   currentLocation,
   isActive,
 }) {
   const map = useMap();
   const hasFittedTripRef = useRef(false);
   const centeredOnTruckRef = useRef(false);
+  const dealerZoneBounds = [];
+
+  if (to && dealerZoneRadiusMeters > 0) {
+    const latitudeRadius = dealerZoneRadiusMeters / 111320;
+    const longitudeRadius =
+      dealerZoneRadiusMeters /
+      (111320 *
+        Math.max(Math.abs(Math.cos((to.lat * Math.PI) / 180)), 0.01));
+    dealerZoneBounds.push(
+      [to.lat - latitudeRadius, to.lng - longitudeRadius],
+      [to.lat + latitudeRadius, to.lng + longitudeRadius],
+    );
+  }
 
   useEffect(() => {
     if (hasFittedTripRef.current) return;
@@ -76,6 +91,7 @@ function FitTripBounds({
       ...routePositions,
       ...(from ? [[from.lat, from.lng]] : []),
       ...(to ? [[to.lat, to.lng]] : []),
+      ...dealerZoneBounds,
     ].filter((point) => Array.isArray(point) && point.every(Number.isFinite));
     if (bounds.length > 1) {
       map.fitBounds(bounds, { padding: [36, 36], maxZoom: 15 });
@@ -84,7 +100,7 @@ function FitTripBounds({
       map.setView(bounds[0], 14);
       hasFittedTripRef.current = true;
     }
-  }, [map, positions, routePositions, from, to]);
+  }, [map, positions, routePositions, from, to, dealerZoneRadiusMeters]);
 
   useEffect(() => {
     if (
@@ -132,9 +148,27 @@ function formatTime(value) {
   return Number.isNaN(date.getTime()) ? "—" : date.toLocaleString("en-IN");
 }
 
+function getDealerPoint(dealer) {
+  const coordinates = dealer?.location?.coordinates;
+  if (
+    !Array.isArray(coordinates) ||
+    coordinates.length < 2 ||
+    coordinates[0] == null ||
+    coordinates[1] == null ||
+    coordinates[0] === "" ||
+    coordinates[1] === ""
+  ) {
+    return null;
+  }
+  const point = { lat: Number(coordinates[1]), lng: Number(coordinates[0]) };
+  return validPoint(point) ? point : null;
+}
+
 export function TripMap({
   gpsPoints = [],
   approvedRoute,
+  dealer,
+  clientZoneKm,
   onSelectPoint,
   currentLocation,
   playbackPoint,
@@ -161,13 +195,19 @@ export function TripMap({
     return null;
   }, [approvedRoute]);
   const to = useMemo(() => {
+    const dealerPoint = getDealerPoint(dealer);
+    if (dealerPoint) return dealerPoint;
+
     const coordinates = approvedRoute?.to?.location?.coordinates;
     if (Array.isArray(coordinates) && coordinates.length >= 2) {
       const point = { lat: Number(coordinates[1]), lng: Number(coordinates[0]) };
       return validPoint(point) ? point : null;
     }
     return null;
-  }, [approvedRoute]);
+  }, [approvedRoute, dealer]);
+  const dealerZoneRadiusMeters = Number(clientZoneKm) * 1000;
+  const hasDealerZone =
+    to && Number.isFinite(dealerZoneRadiusMeters) && dealerZoneRadiusMeters > 0;
   const center = positions[0] || routePositions[0] || [13.0827, 80.2707];
   const activeMarker = currentLocation && validPoint(currentLocation) ? currentLocation : null;
   const replayMarker = playbackPoint && validPoint(playbackPoint) ? playbackPoint : null;
@@ -227,6 +267,7 @@ export function TripMap({
           routePositions={routePositions}
           from={from}
           to={to}
+          dealerZoneRadiusMeters={hasDealerZone ? dealerZoneRadiusMeters : 0}
           currentLocation={activeMarker}
           isActive={isActive}
         />
@@ -261,9 +302,33 @@ export function TripMap({
             <Popup><strong>Trip start · {approvedRoute?.from?.name || "Factory"}</strong><br />{from.lat.toFixed(6)}, {from.lng.toFixed(6)}</Popup>
           </CircleMarker>
         )}
+        {hasDealerZone && (
+          <Circle
+            center={[to.lat, to.lng]}
+            radius={dealerZoneRadiusMeters}
+            pathOptions={{
+              color: "#ef4444",
+              fillColor: "#fca5a5",
+              fillOpacity: 0.38,
+              weight: 2.5,
+            }}
+          />
+        )}
         {to && (
           <CircleMarker center={[to.lat, to.lng]} radius={9} pathOptions={{ color: "#ffffff", weight: 2, fillColor: "#dc2626", fillOpacity: 1 }}>
-            <Popup><strong>Destination · {approvedRoute?.to?.name || "Dealer"}</strong><br />{to.lat.toFixed(6)}, {to.lng.toFixed(6)}</Popup>
+            <Popup>
+              <strong>
+                Destination · {dealer?.dealerName || approvedRoute?.to?.name || "Dealer"}
+              </strong>
+              <br />
+              {to.lat.toFixed(6)}, {to.lng.toFixed(6)}
+              {hasDealerZone && (
+                <>
+                  <br />
+                  Client zone: {Number(clientZoneKm)} km radius
+                </>
+              )}
+            </Popup>
           </CircleMarker>
         )}
         {activeMarker && (
@@ -296,6 +361,12 @@ export function TripMap({
       <div className="flex flex-wrap gap-x-5 gap-y-2 border-t border-border px-4 py-3 text-xs text-muted-foreground">
         <span className="inline-flex items-center gap-2"><i className="size-2.5 rounded-full bg-emerald-600" />Start</span>
         <span className="inline-flex items-center gap-2"><i className="size-2.5 rounded-full bg-red-600" />Destination</span>
+        {hasDealerZone && (
+          <span className="inline-flex items-center gap-2">
+            <i className="size-3 rounded-full border border-red-500 bg-red-300/70" />
+            Dealer zone · {Number(clientZoneKm)} km
+          </span>
+        )}
         <span className="inline-flex items-center gap-2"><i className="h-0.5 w-5 bg-blue-600" />Actual GPS trail</span>
         <span className="inline-flex items-center gap-2"><i className="h-0.5 w-5 bg-green-600" />Approved route</span>
         {isActive && (

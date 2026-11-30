@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useParams } from "react-router-dom";
+import useSWR from "swr";
 import {
   Activity,
   ArrowLeft,
@@ -14,6 +15,7 @@ import {
 } from "lucide-react";
 
 import { Button } from "../../components/ui/Button.jsx";
+import { getClient } from "../clients/clients.api.js";
 import {
   getCompanyTruckLocations,
   getTripDetails,
@@ -95,6 +97,25 @@ function TabButton({ active, onClick, children }) {
   );
 }
 
+function getEntityId(entity) {
+  if (typeof entity === "string") return entity;
+  return entity?._id || entity?.id || entity?.clientId || entity?.$oid || null;
+}
+
+function getTripClientId(trip) {
+  const snapshot = trip?.dc?.snapshot;
+  return [
+    trip?.client,
+    trip?.clientId,
+    trip?.dc?.client,
+    trip?.dc?.clientId,
+    snapshot?.client,
+    snapshot?.clientId,
+  ]
+    .map(getEntityId)
+    .find(Boolean);
+}
+
 function TripOverview({ trip }) {
   const route = trip.approvedRoute;
   const driver = trip.driver || trip.dc?.snapshot?.driver;
@@ -112,7 +133,7 @@ function TripOverview({ trip }) {
     : null;
   const extraDistanceMeters =
     hasPermittedDistance && hasTripDistance
-      ? tripDistanceMeters - permittedKm * 2 * 1000
+      ? Math.max(0, tripDistanceMeters - permittedKm * 2 * 1000)
       : null;
 
   return (
@@ -248,6 +269,30 @@ export function TripDetailsPage() {
   const cursorRef = useRef(null);
   const hasMoreRef = useRef(false);
   const loadingRef = useRef(false);
+  const tripClientId = getTripClientId(trip);
+  const snapshotClient = trip?.dc?.snapshot?.client;
+  const embeddedClientZoneKm = [
+    trip?.client?.zoneKm,
+    snapshotClient?.zoneKm,
+  ]
+    .map(Number)
+    .find((zoneKm) => Number.isFinite(zoneKm) && zoneKm > 0);
+  const {
+    data: loadedClient,
+    error: clientLoadError,
+    isLoading: clientLoading,
+  } = useSWR(
+    companyId && tripClientId && !embeddedClientZoneKm
+      ? ["client", companyId, tripClientId]
+      : null,
+    ([, id, clientId]) => getClient(id, clientId),
+  );
+  const clientZoneKm = [
+    embeddedClientZoneKm,
+    loadedClient?.zoneKm,
+  ]
+    .map(Number)
+    .find((zoneKm) => Number.isFinite(zoneKm) && zoneKm > 0);
 
   const orderedGpsPoints = useMemo(
     () =>
@@ -546,9 +591,26 @@ export function TripDetailsPage() {
                         : "Latest position refreshes every 30 sec"}
                     </div>
                   </div>
+                  {clientLoadError && (
+                    <p role="alert" className="text-xs text-destructive">
+                      Couldn't load the client zone radius:{" "}
+                      {clientLoadError.message}
+                    </p>
+                  )}
+                  {!clientZoneKm && !clientLoading && !clientLoadError && (
+                    <p className="text-xs text-muted-foreground">
+                      Client zone radius is unavailable for this trip.
+                    </p>
+                  )}
                   <TripMap
                     gpsPoints={orderedGpsPoints}
                     approvedRoute={trip.approvedRoute}
+                    dealer={
+                      trip.dealer?.location?.coordinates?.length >= 2
+                        ? trip.dealer
+                        : trip.dc?.snapshot?.dealer || trip.dealer
+                    }
+                    clientZoneKm={clientZoneKm}
                     onSelectPoint={(point) => {
                       setSelectedPoint(point);
                       setPlaying(false);
