@@ -1,7 +1,7 @@
 import { api, ApiError } from "../../lib/api/http.js";
 
 export const TRIP_HISTORY_PAGE_SIZE = 20;
-export const TRIP_GPS_PAGE_SIZE = 10;
+export const TRIP_GPS_PAGE_SIZE = 500;
 
 const companyUrl = (companyId) =>
   `/api/companies/${encodeURIComponent(companyId)}`;

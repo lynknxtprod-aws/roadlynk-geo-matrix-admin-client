@@ -5,6 +5,7 @@ import { Sidebar } from "./Sidebar.jsx";
 import { HealthDot } from "../ui/HealthDot.jsx";
 function getPageTitle(pathname) {
   if (pathname === "/companies") return "Companies";
+  if (pathname === "/war-room") return "War Room";
   if (pathname === "/companies/new") return "Add company";
   if (pathname.endsWith("/edit")) return "Edit company";
   if (pathname.endsWith("/trucks")) return "Trucks";

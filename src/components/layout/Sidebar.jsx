@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { NavLink, useLocation, useMatch } from "react-router-dom";
 import {
+  Activity,
   Building2,
   Truck,
   LayoutDashboard,
@@ -21,6 +22,7 @@ function buildGroups(companyId) {
       label: null,
       items: [
         { to: "/companies", label: "Companies", icon: Building2, exact: true },
+        { to: "/war-room", label: "War Room", icon: Activity, exact: true },
       ],
     },
     ...(companyId

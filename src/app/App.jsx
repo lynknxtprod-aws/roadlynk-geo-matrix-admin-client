@@ -35,6 +35,7 @@ import { DriverFormPage } from "../features/drivers/DriverFormPage.jsx";
 import { DcsPage } from "../features/dcs/DcsPage.jsx";
 import { DcFormPage } from "../features/dcs/DcFormPage.jsx";
 import { DcOverviewPage } from "../features/dcs/DcOverviewPage.jsx";
+import { WarRoomPage } from "../features/war-room/WarRoomPage.jsx";
 
 
 export default function App() {
@@ -61,6 +62,7 @@ function ProtectedApp() {
 
         {/* Companies */}
         <Route path="/companies" element={<CompaniesPage />} />
+        <Route path="/war-room" element={<WarRoomPage />} />
 
         <Route path="/companies/new" element={<CompanyFormPage />} />
 
