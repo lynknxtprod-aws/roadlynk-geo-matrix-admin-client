@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { io } from "socket.io-client";
 import {
@@ -14,8 +14,10 @@ import {
 } from "lucide-react";
 
 import { Button } from "../../components/ui/Button.jsx";
+import { SearchableSelect } from "../../components/ui/SearchableSelect.jsx";
 import { API_BASE_URL } from "../../lib/api/config.js";
 import { tokenStorage } from "../../lib/auth/tokenStorage.js";
+import { getCompanies } from "../companies/companies.api.js";
 import { getWarRoomSnapshot } from "./war-room.api.js";
 import {
   formatWarRoomNumber,
@@ -117,6 +119,61 @@ function formatCompactTime(value) {
   });
 }
 
+function companyIdOf(value) {
+  const companyId =
+    value?.companyId ??
+    value?._id ??
+    value?.id ??
+    value?.company?._id ??
+    value?.company?.id ??
+    value?.truck?.companyId ??
+    value?.activeTrip?.companyId ??
+    value?.trip?.companyId;
+  return companyId === undefined || companyId === null || companyId === ""
+    ? ""
+    : String(companyId);
+}
+
+function eventTimestamp(value) {
+  const raw =
+    value?.timestamp ??
+    value?.recordedAt ??
+    value?.receivedAt ??
+    value?.at ??
+    value?.location?.timestamp ??
+    value?.location?.recordedAt ??
+    value?.location?.receivedAt ??
+    value?.location?.time ??
+    null;
+  if (!raw) return 0;
+  const time = new Date(raw).getTime();
+  return Number.isFinite(time) ? time : 0;
+}
+
+function snapshotTrucks(payload) {
+  const source =
+    payload?.trucks ??
+    payload?.locations ??
+    payload?.snapshot?.trucks ??
+    payload?.snapshot?.locations ??
+    payload?.data?.trucks ??
+    payload?.data?.locations ??
+    [];
+  return Array.isArray(source) ? source : [];
+}
+
+function truckKey(truck) {
+  if (!truck) return "";
+  const normalized = truck.truckNumber
+    ? truck
+    : normalizeWarRoomTruck(truck);
+  if (normalized.truckNumber && normalized.truckNumber !== "Unknown truck") {
+    return `${normalized.companyId || ""}:${normalized.truckNumber}`;
+  }
+  const id = normalized.truckIds?.find(Boolean);
+  return id ? `${normalized.companyId || ""}:${id}` : "";
+}
+
 function QueueColumn({
   title,
   description,
@@ -200,58 +257,153 @@ function FactoryCard({ truck }) {
 }
 
 export function WarRoomPage() {
-  const { data, error, isLoading, isValidating, mutate } = useSWR(
-    "war-room-trucks",
-    getWarRoomSnapshot,
-    { revalidateOnFocus: false },
-  );
-  const [liveEvents, setLiveEvents] = useState({});
-  const [eventCounts, setEventCounts] = useState({ location: 0, trip: 0 });
+  const [selectedCompanyId, setSelectedCompanyId] = useState("");
+  const [companySnapshots, setCompanySnapshots] = useState({});
+  const [liveEventsByCompany, setLiveEventsByCompany] = useState({});
+  const [eventCounts, setEventCounts] = useState({ location: 0 });
   const [socketStatus, setSocketStatus] = useState("Waiting for snapshot");
   const [socketError, setSocketError] = useState("");
+  const socketRef = useRef(null);
+  const socketReadyRef = useRef(false);
+  const desiredSubscriptionsRef = useRef([]);
+  const previousSubscriptionsRef = useRef([]);
   const liveEventSequence = useRef(0);
 
-  const trucks = useMemo(
-    () =>
-      (data?.trucks ?? []).map(normalizeWarRoomTruck).map((truck) =>
-        Object.values(liveEvents[truck.id] || {})
-          .sort((left, right) => left.sequence - right.sequence)
-          .reduce(
-            (current, event) => mergeWarRoomTruckEvent(current, event.payload),
-            truck,
-          ),
-      ),
-    [data?.trucks, liveEvents],
+  const {
+    data: companiesData,
+    error: companiesError,
+    isLoading: companiesLoading,
+    mutate: mutateCompanies,
+  } = useSWR(
+    "war-room-companies",
+    () => getCompanies({ params: { page: 1, limit: 100 } }),
+    { revalidateOnFocus: false },
   );
-  const trucksRef = useRef(trucks);
-  trucksRef.current = trucks;
-  const hasSnapshot = data !== undefined;
-  const queues = useMemo(() => splitWarRoomTrucks(trucks), [trucks]);
-  const handleSocketEvent = useCallback((eventType, payload) => {
-    const truck = trucksRef.current.find((item) =>
-      matchesWarRoomTruck(item, payload),
-    );
-    setEventCounts((current) => ({
-      ...current,
-      [eventType === "truck_location" ? "location" : "trip"]:
-        current[eventType === "truck_location" ? "location" : "trip"] + 1,
-    }));
-    if (!truck) return;
+  const companies = useMemo(
+    () =>
+      (companiesData ?? []).filter((company) =>
+        Boolean(companyIdOf(company)),
+      ),
+    [companiesData],
+  );
 
-    const sequence = ++liveEventSequence.current;
-    setLiveEvents((current) => ({
-      ...current,
-      [truck.id]: {
-        ...current[truck.id],
-        [eventType]: { payload, sequence },
-      },
-    }));
-  }, []);
+  const snapshotKey = ["war-room-trucks", selectedCompanyId || null];
+  const { data, error, isLoading, isValidating, mutate } = useSWR(
+    snapshotKey,
+    ([, companyId]) => getWarRoomSnapshot(companyId || undefined),
+    { revalidateOnFocus: false },
+  );
+
+  const restTrucks = useMemo(
+    () =>
+      (data?.trucks ?? []).map(normalizeWarRoomTruck).map((truck) => ({
+        ...truck,
+        companyId: truck.companyId || selectedCompanyId,
+      })),
+    [data?.trucks, selectedCompanyId],
+  );
+
+  const trucks = useMemo(() => {
+    const merged = new Map();
+
+    for (const truck of restTrucks) {
+      if (
+        selectedCompanyId &&
+        String(truck.companyId) !== selectedCompanyId
+      ) {
+        continue;
+      }
+      merged.set(truckKey(truck), truck);
+    }
+
+    for (const [companyId, snapshotTrucksList] of Object.entries(
+      companySnapshots,
+    )) {
+      if (selectedCompanyId && companyId !== selectedCompanyId) continue;
+      for (const truck of snapshotTrucksList) {
+        merged.set(truckKey(truck), truck);
+      }
+    }
+
+    for (const [companyId, liveEvents] of Object.entries(
+      liveEventsByCompany,
+    )) {
+      if (selectedCompanyId && companyId !== selectedCompanyId) continue;
+
+      for (const event of Object.values(liveEvents)) {
+        const payload = event.payload;
+        if (!payload) continue;
+        let current = null;
+        for (const [key, truck] of merged.entries()) {
+          if (matchesWarRoomTruck(truck, payload)) {
+            current = truck;
+            break;
+          }
+        }
+
+        if (!current) {
+          const snapshotRow = {
+            ...payload,
+            companyId: payload.companyId || companyId,
+          };
+          current = normalizeWarRoomTruck(snapshotRow);
+        }
+
+        const snapshotTime =
+          eventTimestamp({
+            timestamp: current.locationTime,
+          }) || 0;
+        if (event.timestamp >= snapshotTime) {
+          const updated = mergeWarRoomTruckEvent(current, payload);
+          merged.set(truckKey(updated), updated);
+        }
+      }
+    }
+
+    return Array.from(merged.values()).filter((truck) =>
+      selectedCompanyId
+        ? String(truck.companyId) === selectedCompanyId
+        : true,
+    );
+  }, [
+    restTrucks,
+    companySnapshots,
+    liveEventsByCompany,
+    selectedCompanyId,
+  ]);
+  const queues = useMemo(() => splitWarRoomTrucks(trucks), [trucks]);
+  const desiredSubscriptionIds = useMemo(
+    () =>
+      selectedCompanyId
+        ? [selectedCompanyId]
+        : companies.map(companyIdOf).filter(Boolean),
+    [selectedCompanyId, companies],
+  );
 
   useEffect(() => {
-    if (!hasSnapshot) return undefined;
+    desiredSubscriptionsRef.current = desiredSubscriptionIds;
 
+    const socket = socketRef.current;
+    if (!socket?.connected || !socketReadyRef.current) return;
+
+    for (const companyId of previousSubscriptionsRef.current) {
+      if (!desiredSubscriptionIds.includes(companyId)) {
+        socket.emit("unsubscribe_company_locations", { companyId });
+      }
+    }
+
+    for (const companyId of desiredSubscriptionIds) {
+      if (!previousSubscriptionsRef.current.includes(companyId)) {
+        socket.emit("subscribe_company_locations", { companyId });
+      }
+    }
+
+    previousSubscriptionsRef.current = [...desiredSubscriptionIds];
+  }, [desiredSubscriptionIds]);
+
+  useEffect(() => {
     const socket = io(`${API_BASE_URL || window.location.origin}/war-room`, {
+      autoConnect: false,
       auth: (callback) => callback({ token: tokenStorage.getAccessToken() }),
       transports: ["websocket", "polling"],
       reconnection: true,
@@ -261,22 +413,92 @@ export function WarRoomPage() {
       timeout: 15000,
     });
 
+    socketRef.current = socket;
     setSocketStatus("Connecting");
     setSocketError("");
+
+    const subscribeToDesiredCompanies = () => {
+      for (const companyId of previousSubscriptionsRef.current) {
+        socket.emit("unsubscribe_company_locations", { companyId });
+      }
+      for (const companyId of desiredSubscriptionsRef.current) {
+        socket.emit("subscribe_company_locations", { companyId });
+      }
+      previousSubscriptionsRef.current = [
+        ...desiredSubscriptionsRef.current,
+      ];
+    };
+
     socket.on("connect", () => {
       setSocketStatus("Connected");
       setSocketError("");
     });
-    socket.on("truck_location", (payload) =>
-      handleSocketEvent("truck_location", payload),
-    );
-    socket.on("trip_event", (payload) =>
-      handleSocketEvent("trip_event", payload),
-    );
-    socket.on("disconnect", (reason) =>
-      setSocketStatus(`Disconnected: ${reason}`),
-    );
+    socket.on("war_room_ready", () => {
+      socketReadyRef.current = true;
+      setSocketStatus("Connected");
+      subscribeToDesiredCompanies();
+    });
+    socket.on("company_locations_snapshot", (payload) => {
+      const companyId = companyIdOf(payload);
+      if (!companyId) return;
+
+      const trucks = snapshotTrucks(payload).map((row, index) =>
+        normalizeWarRoomTruck(
+          {
+            ...row,
+            companyId: row?.companyId || companyId,
+          },
+          index,
+        ),
+      );
+      setCompanySnapshots((current) => ({
+        ...current,
+        [companyId]: trucks,
+      }));
+    });
+    socket.on("truck_location", (payload) => {
+      const companyId = companyIdOf(payload);
+      if (!companyId) return;
+
+      const truck = normalizeWarRoomTruck({
+        ...payload,
+        companyId: payload.companyId || companyId,
+      });
+      const key = truckKey(truck);
+      if (!key) return;
+
+      const timestamp = eventTimestamp(payload);
+      const sequence = ++liveEventSequence.current;
+      setLiveEventsByCompany((current) => {
+        const companyEvents = current[companyId] || {};
+        const existing = companyEvents[key];
+        if (existing && existing.timestamp > timestamp) return current;
+        if (
+          existing &&
+          existing.timestamp === timestamp &&
+          existing.sequence > sequence
+        ) {
+          return current;
+        }
+        return {
+          ...current,
+          [companyId]: {
+            ...companyEvents,
+            [key]: { payload, timestamp, sequence },
+          },
+        };
+      });
+      setEventCounts((current) => ({
+        ...current,
+        location: current.location + 1,
+      }));
+    });
+    socket.on("disconnect", (reason) => {
+      socketReadyRef.current = false;
+      setSocketStatus(`Disconnected: ${reason}`);
+    });
     socket.on("connect_error", (connectionError) => {
+      socketReadyRef.current = false;
       setSocketStatus("Connection error");
       setSocketError(connectionError.message);
     });
@@ -284,16 +506,26 @@ export function WarRoomPage() {
       setSocketStatus(`Reconnecting (${attempt})`),
     );
     socket.io.on("reconnect", () => {
+      socketReadyRef.current = false;
       setSocketStatus("Connected");
       setSocketError("");
       mutate();
     });
 
+    const connectTimer = window.setTimeout(() => socket.connect(), 0);
+
     return () => {
+      window.clearTimeout(connectTimer);
+      for (const companyId of previousSubscriptionsRef.current) {
+        socket.emit("unsubscribe_company_locations", { companyId });
+      }
+      previousSubscriptionsRef.current = [];
+      socketReadyRef.current = false;
+      socketRef.current = null;
       socket.removeAllListeners();
       socket.disconnect();
     };
-  }, [hasSnapshot, handleSocketEvent, mutate]);
+  }, [mutate]);
 
   const SocketIcon =
     socketStatus === "Connected"
@@ -314,6 +546,29 @@ export function WarRoomPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center justify-end gap-3">
+          <div className="w-56">
+            <SearchableSelect
+              name="war-room-company"
+              value={selectedCompanyId}
+              onChange={setSelectedCompanyId}
+              placeholder="All companies"
+              searchPlaceholder="Search companies…"
+              emptyLabel="No companies found."
+              disabled={companiesLoading}
+              options={[
+                { value: "", label: "All companies" },
+                ...companies.map((company) => ({
+                  value: companyIdOf(company),
+                  label:
+                    company.companyName ||
+                    company.name ||
+                    company.companyCode ||
+                    companyIdOf(company),
+                  description: company.companyCode || "",
+                })),
+              ]}
+            />
+          </div>
           <div className="text-right">
             <span
               className={`inline-flex items-center gap-1.5 text-xs font-medium ${
@@ -326,7 +581,7 @@ export function WarRoomPage() {
               {socketStatus}
             </span>
             <p className="text-xs text-muted-foreground">
-              {eventCounts.location} location · {eventCounts.trip} trip events
+              {eventCounts.location} location events
             </p>
           </div>
           <Button
@@ -345,7 +600,26 @@ export function WarRoomPage() {
           Live socket connection failed: {socketError}
         </p>
       )}
-      {isLoading ? (
+      {companiesError && (
+        <p role="status" className="mb-4 text-sm text-destructive">
+          Couldn’t load companies: {companiesError.message}
+          <button
+            type="button"
+            className="ml-2 underline"
+            onClick={() => mutateCompanies()}
+          >
+            Try again
+          </button>
+        </p>
+      )}
+      {!companiesLoading && !companiesError && companies.length === 0 ? (
+        <div className="rounded-xl border border-border/70 bg-card px-6 py-16 text-center shadow-card">
+          <p className="text-sm font-medium">No companies available</p>
+          <p className="mt-1 text-sm text-muted-foreground">
+            War Room live locations will appear after a company is added.
+          </p>
+        </div>
+      ) : isLoading ? (
         <div
           className="grid gap-5 lg:grid-cols-2"
           aria-busy="true"

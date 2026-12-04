@@ -333,6 +333,48 @@ export function useWarRoom(companyId) {
       ) {
         setConnectionStatus("connected");
       }
+
+      if (activeRef.current && companyId) {
+        socket.emit("unsubscribe_company_locations", { companyId });
+        socket.emit("subscribe_company_locations", { companyId });
+      }
+    };
+
+    const onCompanySnapshot = (message) => {
+      if (!activeRef.current) return;
+
+      const messageCompanyId =
+        message?.companyId ??
+        message?.company?._id ??
+        message?.company?.id;
+
+      if (
+        companyId &&
+        messageCompanyId &&
+        String(messageCompanyId) !== String(companyId)
+      ) {
+        return;
+      }
+
+      const trucks =
+        message?.trucks ??
+        message?.locations ??
+        message?.snapshot?.trucks ??
+        message?.snapshot?.locations ??
+        null;
+
+      if (Array.isArray(trucks)) {
+        snapshotRef.current = {
+          ...(snapshotRef.current ?? {}),
+          trucks,
+          snapshotAt:
+            message?.snapshotAt ??
+            message?.timestamp ??
+            snapshotRef.current?.snapshotAt ??
+            null,
+        };
+        setSnapshot(snapshotRef.current);
+      }
     };
 
     // Live GPS event from the backend.
@@ -441,6 +483,7 @@ export function useWarRoom(companyId) {
 
     socket.on("connect", onConnect);
     socket.on("war_room_ready", onReady);
+    socket.on("company_locations_snapshot", onCompanySnapshot);
     socket.on("truck_location", onLocation);
     socket.on("trip_event", onTripEvent);
     socket.on("disconnect", onDisconnect);
@@ -456,8 +499,13 @@ export function useWarRoom(companyId) {
     return () => {
       activeRef.current = false;
 
+      if (companyId) {
+        socket.emit("unsubscribe_company_locations", { companyId });
+      }
+
       socket.off("connect", onConnect);
       socket.off("war_room_ready", onReady);
+      socket.off("company_locations_snapshot", onCompanySnapshot);
       socket.off("truck_location", onLocation);
       socket.off("trip_event", onTripEvent);
       socket.off("disconnect", onDisconnect);

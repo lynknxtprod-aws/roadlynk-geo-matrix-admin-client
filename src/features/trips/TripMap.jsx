@@ -12,13 +12,17 @@ import {
   useMapEvents,
 } from "react-leaflet";
 
-const truckIcon = divIcon({
-  className: "",
-  html: '<div style="width:36px;height:36px;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#fff;box-shadow:0 1px 5px #0006"><svg viewBox="0 0 32 32" width="27" height="27" aria-hidden="true"><path fill="#0f766e" d="M3 7h17a2 2 0 0 1 2 2v4h4l4 5v7h-3.2a4 4 0 0 1-7.6 0h-8.4a4 4 0 0 1-7.6 0H2V9a2 2 0 0 1 1-2Z"/><path fill="#fff" d="M23 15v4h5l-3.2-4zM5 10h13v7H5z"/><circle cx="10" cy="24" r="2.3" fill="#334155"/><circle cx="23" cy="24" r="2.3" fill="#334155"/></svg></div>',
-  iconSize: [36, 36],
-  iconAnchor: [18, 18],
-  popupAnchor: [0, -18],
-});
+function truckIconForHeading(heading) {
+  const degrees = Number(heading);
+  const rotation = Number.isFinite(degrees) ? degrees : 0;
+  return divIcon({
+    className: "",
+    html: `<div style="width:36px;height:36px;display:grid;place-items:center;border:2px solid #fff;border-radius:50%;background:#fff;box-shadow:0 1px 5px #0006;transform:rotate(${rotation}deg)"><svg viewBox="0 0 32 32" width="27" height="27" aria-hidden="true"><path fill="#0f766e" d="M3 7h17a2 2 0 0 1 2 2v4h4l4 5v7h-3.2a4 4 0 0 1-7.6 0h-8.4a4 4 0 0 1-7.6 0H2V9a2 2 0 0 1 1-2Z"/><path fill="#fff" d="M23 15v4h5l-3.2-4zM5 10h13v7H5z"/><circle cx="10" cy="24" r="2.3" fill="#334155"/><circle cx="23" cy="24" r="2.3" fill="#334155"/></svg></div>`,
+    iconSize: [36, 36],
+    iconAnchor: [18, 18],
+    popupAnchor: [0, -18],
+  });
+}
 
 function validPoint(point) {
   if (
@@ -210,6 +214,10 @@ export function TripMap({
     to && Number.isFinite(dealerZoneRadiusMeters) && dealerZoneRadiusMeters > 0;
   const center = positions[0] || routePositions[0] || [13.0827, 80.2707];
   const activeMarker = currentLocation && validPoint(currentLocation) ? currentLocation : null;
+  const activeTruckIcon = useMemo(
+    () => truckIconForHeading(activeMarker?.heading),
+    [activeMarker?.heading],
+  );
   const replayMarker = playbackPoint && validPoint(playbackPoint) ? playbackPoint : null;
   const hasSeparateReplayMarker =
     replayMarker &&
@@ -334,13 +342,14 @@ export function TripMap({
         {activeMarker && (
           <Marker
             position={[Number(activeMarker.lat), Number(activeMarker.lng)]}
-            icon={truckIcon}
+            icon={activeTruckIcon}
             zIndexOffset={1000}
           >
             <Popup>
               <strong>Latest truck location</strong><br />
               {formatTime(activeMarker.recordedAt)}<br />
-              Speed: {Number(activeMarker.speedKmph || 0).toFixed(1)} km/h
+              Speed: {Number(activeMarker.speedKmph || 0).toFixed(1)} km/h<br />
+              Heading: {Number(activeMarker.heading || 0).toFixed(0)}°
             </Popup>
           </Marker>
         )}
