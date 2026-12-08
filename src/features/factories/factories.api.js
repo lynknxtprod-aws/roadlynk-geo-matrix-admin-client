@@ -51,18 +51,10 @@ export async function deleteFactory(companyId, clientId, factoryId) {
   );
 }
 
-export async function setFactoryZone(companyId, clientId, factoryId, payload) {
+export async function setFactoryGeofences(companyId, clientId, factoryId, payload) {
   const response = await api.put(
-    `${factoryUrl(companyId, clientId)}/${encodeURIComponent(factoryId)}/zone`,
+    `${factoryUrl(companyId, clientId)}/${encodeURIComponent(factoryId)}/geofences`,
     payload,
-  );
-
-  return response?.factory;
-}
-
-export async function removeFactoryZone(companyId, clientId, factoryId) {
-  const response = await api.delete(
-    `${factoryUrl(companyId, clientId)}/${encodeURIComponent(factoryId)}/zone`,
   );
 
   return response?.factory;

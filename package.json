@@ -9,7 +9,7 @@
     "preview": "vite preview --host 0.0.0.0 --port 5001"
   },
   "dependencies": {
-    "@geoman-io/leaflet-geoman-free": "2.20.2",
+    "@vis.gl/react-google-maps": "^1.10.2",
     "axios": "^1.13.2",
     "leaflet": "1.9.4",
     "lucide-react": "1.45.0",
@@ -18,7 +18,9 @@
     "react-leaflet": "5.0.0",
     "react-router-dom": "^7.9.6",
     "socket.io-client": "^4.8.4",
-    "swr": "2.5.1"
+    "swr": "2.5.1",
+    "terra-draw": "^1.40.0",
+    "terra-draw-google-maps-adapter": "^1.7.0"
   },
   "devDependencies": {
     "@vitejs/plugin-react": "^5.1.1",

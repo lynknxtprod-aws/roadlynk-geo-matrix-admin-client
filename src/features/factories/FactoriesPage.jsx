@@ -15,12 +15,14 @@ import {
   FACTORY_PAGE_SIZE,
   factoryInitials,
 } from "./factories.domain.js";
+import { readGeofences } from "./geofence/geofence.geometry.js";
 
 import { Button } from "../../components/ui/Button.jsx";
 import { useToast } from "../../components/ui/Toast.jsx";
 
 function FactoryRow({ factory, base }) {
-  const zoneCount = factory.zone?.shapes?.length ?? 0;
+  const geofences = readGeofences(factory);
+  const zoneCount = geofences.factory.length + (geofences.weighbridge ? 1 : 0);
 
   return (
     <article className="relative flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-border/70 bg-card px-4 py-5 shadow-sm transition-all hover:-translate-y-0.5 hover:border-accent/40 hover:shadow-card sm:px-5">
