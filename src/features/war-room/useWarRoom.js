@@ -7,7 +7,7 @@ import {
 
 import { getWarRoomSnapshot } from "./war-room.api.js";
 import { createWarRoomSocket } from "./war-room.socket.js";
-import { tokenStorage } from "../../lib/auth/tokenStorage.js";
+import { tokenStorage } from "@/shared/storage/tokenStorage.js";
 
 function eventTime(message) {
   const value =

@@ -1,4 +1,4 @@
-import { api, ApiError } from "../../lib/api/http.js";
+import { api, ApiError } from "@/shared/api/http.js";
 
 export const DRIVER_PAGE_SIZE = 20;
 

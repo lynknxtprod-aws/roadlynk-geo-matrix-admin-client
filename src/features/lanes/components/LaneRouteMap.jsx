@@ -1,51 +1,83 @@
 import { useEffect } from "react";
-import { MapContainer, TileLayer, Polyline, CircleMarker, Popup, useMap } from "react-leaflet";
+import { AdvancedMarker, Map, useMap } from "@vis.gl/react-google-maps";
+import { GoogleMapsProvider, GOOGLE_MAPS_MAP_ID } from "@/shared/lib/maps/GoogleMapsProvider.jsx";
 
-function FitRouteBounds({ routes, from, to }) {
+const SELECTED = { strokeColor: "#dc2626", strokeOpacity: 0.95, strokeWeight: 6, zIndex: 2 };
+const ALTERNATIVE = { strokeColor: "#64748b", strokeOpacity: 0.6, strokeWeight: 4, zIndex: 1 };
+
+/** Draws each route as a Google Maps polyline (the selected one on top) and fits the map to them. */
+function RouteLines({ routes, selectedIndex, from, to, onSelect }) {
   const map = useMap();
+
   useEffect(() => {
-    const points = [from, to, ...routes.flatMap((route) => route.points || [])]
-      .filter(Boolean)
-      .map((point) => [point.lat, point.lng]);
-    if (points.length > 1) map.fitBounds(points, { padding: [32, 32], maxZoom: 14 });
-    else if (points.length === 1) map.setView(points[0], 13);
-  }, [map, routes, from?.lat, from?.lng, to?.lat, to?.lng]);
+    if (!map || !window.google?.maps) return undefined;
+    const lines = routes.map((route, index) => {
+      const line = new window.google.maps.Polyline({
+        map,
+        path: route.points || [],
+        clickable: Boolean(onSelect),
+        ...(index === selectedIndex ? SELECTED : ALTERNATIVE),
+      });
+      if (onSelect) line.addListener("click", () => onSelect(index));
+      return line;
+    });
+    return () => lines.forEach((line) => line.setMap(null));
+  }, [map, routes, selectedIndex, onSelect]);
+
+  useEffect(() => {
+    if (!map || !window.google?.maps) return;
+    const points = [from, to, ...routes.flatMap((route) => route.points || [])].filter(Boolean);
+    if (points.length > 1) {
+      const bounds = new window.google.maps.LatLngBounds();
+      points.forEach((point) => bounds.extend(point));
+      map.fitBounds(bounds, 48);
+    } else if (points.length === 1) {
+      map.setCenter(points[0]);
+      map.setZoom(13);
+    }
+    // Refit only when the routes or endpoints change, not when another route is selected.
+  }, [map, routes, from?.lat, from?.lng, to?.lat, to?.lng]); // eslint-disable-line react-hooks/exhaustive-deps
+
   return null;
 }
 
-export function LaneRouteMap({ routes = [], selectedIndex = 0, from, to, height = "h-[390px]" }) {
-  const center = from ? [from.lat, from.lng] : [13.0827, 80.2707];
+function Pin({ color, label }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-border/70">
-      <MapContainer center={center} zoom={7} scrollWheelZoom className={`${height} w-full`}>
-        <TileLayer
-          attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-          url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-        />
-        <FitRouteBounds routes={routes} from={from} to={to} />
-        {routes.map((route, index) => (
-          <Polyline
-            key={`${route.option || index}-${index}`}
-            positions={(route.points || []).map((point) => [point.lat, point.lng])}
-            pathOptions={{
-              color: index === selectedIndex ? "#0f766e" : "#64748b",
-              weight: index === selectedIndex ? 6 : 4,
-              opacity: index === selectedIndex ? 0.95 : 0.5,
-              dashArray: index === selectedIndex ? undefined : "7 8",
-            }}
-          />
-        ))}
-        {from && (
-          <CircleMarker center={[from.lat, from.lng]} radius={8} pathOptions={{ color: "#fff", weight: 2, fillColor: "#16a34a", fillOpacity: 1 }}>
-            <Popup><strong>Factory</strong><br />{from.lat.toFixed(6)}, {from.lng.toFixed(6)}</Popup>
-          </CircleMarker>
-        )}
-        {to && (
-          <CircleMarker center={[to.lat, to.lng]} radius={8} pathOptions={{ color: "#fff", weight: 2, fillColor: "#dc2626", fillOpacity: 1 }}>
-            <Popup><strong>Dealer</strong><br />{to.lat.toFixed(6)}, {to.lng.toFixed(6)}</Popup>
-          </CircleMarker>
-        )}
-      </MapContainer>
+    <span className="flex items-center gap-1.5 rounded-full bg-white py-0.5 pl-0.5 pr-2 text-[11px] font-bold text-slate-800 shadow-md">
+      <span className="block size-3.5 rounded-full border-2 border-white" style={{ backgroundColor: color }} />
+      {label}
+    </span>
+  );
+}
+
+/** Google map of a lane: factory (green) to dealer (red), with the calculated road routes. Click a grey route to select it. */
+export function LaneRouteMap({ routes = [], selectedIndex = 0, from, to, onSelect, height = "h-[390px]" }) {
+  return (
+    <div className="overflow-hidden rounded-[6px] border border-slate-200">
+      <GoogleMapsProvider fallbackClassName={height}>
+        <Map
+          className={`${height} w-full`}
+          mapId={GOOGLE_MAPS_MAP_ID}
+          defaultCenter={from ?? { lat: 13.0827, lng: 80.2707 }}
+          defaultZoom={7}
+          // No Google controls on the map; scroll with Ctrl/⌘ (or pinch) to zoom.
+          disableDefaultUI
+          gestureHandling="cooperative"
+          clickableIcons={false}
+        >
+          <RouteLines routes={routes} selectedIndex={selectedIndex} from={from} to={to} onSelect={onSelect} />
+          {from && (
+            <AdvancedMarker position={from} title="Factory">
+              <Pin color="#16a34a" label="Factory" />
+            </AdvancedMarker>
+          )}
+          {to && (
+            <AdvancedMarker position={to} title="Dealer">
+              <Pin color="#dc2626" label="Dealer" />
+            </AdvancedMarker>
+          )}
+        </Map>
+      </GoogleMapsProvider>
     </div>
   );
 }

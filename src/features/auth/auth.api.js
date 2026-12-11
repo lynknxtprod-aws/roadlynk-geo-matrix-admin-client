@@ -1,4 +1,4 @@
-import { api, ApiError, AUTH_ENDPOINTS, extractTokens } from "../../lib/api/http.js";
+import { api, ApiError, AUTH_ENDPOINTS, extractTokens } from "@/shared/api/http.js";
 
 export const ADMIN_ROLE = "ADMIN";
 

@@ -219,3 +219,5 @@ export function formatDate(value) {
     year: "numeric",
   }).format(date);
 }
+
+export { formatPhoneDisplay } from "@/shared/utils/formatPhone.js";

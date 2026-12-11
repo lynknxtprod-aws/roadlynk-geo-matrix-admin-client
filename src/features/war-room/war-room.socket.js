@@ -1,6 +1,6 @@
 import { io } from "socket.io-client";
-import { API_BASE_URL } from "../../lib/api/config.js";
-import { tokenStorage } from "../../lib/auth/tokenStorage.js";
+import { API_BASE_URL } from "@/shared/api/config.js";
+import { tokenStorage } from "@/shared/storage/tokenStorage.js";
 
 export function createWarRoomSocket() {
   const namespaceUrl = `${API_BASE_URL}/war-room`;

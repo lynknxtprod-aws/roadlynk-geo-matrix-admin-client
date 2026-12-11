@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { ArrowLeft, LocateFixed } from "lucide-react";
+import { LocateFixed } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { createFactory, getFactory, updateFactory } from "./factories.api.js";
@@ -14,9 +14,9 @@ import {
   validateFactoryForm,
 } from "./factories.domain.js";
 
-import { ApiError } from "../../lib/api/http.js";
-import { Button } from "../../components/ui/Button.jsx";
-import { useToast } from "../../components/ui/Toast.jsx";
+import { ApiError } from "@/shared/api/http.js";
+import { Button } from "@/shared/components/common/Button.jsx";
+import { useToast } from "@/shared/components/common/Toast.jsx";
 
 const LOCATION_MODES = [
   // ["address", "Address"],
@@ -58,7 +58,7 @@ function Field({
             .filter(Boolean)
             .join(" ") || undefined
         }
-        className={`h-10 w-full rounded-lg border bg-background px-3 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-accent focus:ring-2 focus:ring-accent/20 ${
+        className={`h-10 w-full rounded-[6px] border bg-background px-3 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-accent focus:ring-2 focus:ring-accent/20 ${
           error ? "border-destructive" : "border-input"
         } ${mono ? "font-mono" : ""}`}
         {...inputProps}
@@ -350,16 +350,7 @@ export function FactoryFormPage({ editing = false }) {
       className="mx-auto max-w-3xl space-y-6"
     >
       {/* Header */}
-      <div className="flex items-center gap-4 border-b border-border pb-4">
-        <Link
-          to={editing ? `${basePath}/${factoryId}` : basePath}
-          state={{ clientName }}
-          aria-label="Back to factories"
-          className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-input bg-background shadow-sm hover:bg-secondary"
-        >
-          <ArrowLeft className="size-4" />
-        </Link>
-
+      <div className="border-b border-border pb-4">
         <div className="min-w-0">
           <h1 className="font-display text-2xl font-semibold tracking-tight">
             {editing ? "Edit factory" : "Add factory"}

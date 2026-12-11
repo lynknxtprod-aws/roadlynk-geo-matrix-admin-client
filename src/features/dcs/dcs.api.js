@@ -1,4 +1,4 @@
-import { api, ApiError } from "../../lib/api/http.js";
+import { api, ApiError } from "@/shared/api/http.js";
 export const DC_PAGE_SIZE = 20;
 const baseUrl = (companyId) => `/api/companies/${encodeURIComponent(companyId)}/dcs`;
 export async function getDcs(companyId, { page = 1, limit = DC_PAGE_SIZE, clientId } = {}) {

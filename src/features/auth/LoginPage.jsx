@@ -1,10 +1,10 @@
 import { useState } from "react";
 import { Navigate, useLocation, useNavigate } from "react-router-dom";
-import { Button } from "../../components/ui/Button.jsx";
+import { Button } from "@/shared/components/common/Button.jsx";
 import { useAuth } from "./AuthContext.jsx";
 
 const inputClass =
-  "h-10 w-full rounded-lg border border-input bg-background px-3 text-sm shadow-sm outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/20";
+  "h-10 w-full rounded-[6px] border border-input bg-background px-3 text-sm shadow-sm outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/20";
 
 export function LoginPage() {
   const { isAuthenticated, login } = useAuth();

@@ -1,4 +1,5 @@
-import { api } from "../../lib/api/http.js";
+import { api } from "@/shared/api/http.js";
+import { remember } from "@/shared/lib/scope/scopeStore.js";
 
 const factoryUrl = (companyId, clientId) =>
   `/api/companies/${encodeURIComponent(companyId)}/clients/${encodeURIComponent(clientId)}/factories`;
@@ -16,6 +17,7 @@ export async function getFactories(
     throw new Error("The server returned an unexpected factories response.");
   }
 
+  remember("factories", response.data);
   return {
     factories: response.data,
     pagination: response.pagination,
@@ -27,12 +29,14 @@ export async function getFactory(companyId, clientId, factoryId) {
     `${factoryUrl(companyId, clientId)}/${encodeURIComponent(factoryId)}`,
   );
 
+  remember("factories", response?.factory);
   return response?.factory;
 }
 
 export async function createFactory(companyId, clientId, payload) {
   const response = await api.post(factoryUrl(companyId, clientId), payload);
 
+  remember("factories", response?.factory);
   return response?.factory;
 }
 
@@ -42,6 +46,7 @@ export async function updateFactory(companyId, clientId, factoryId, payload) {
     payload,
   );
 
+  remember("factories", response?.factory);
   return response?.factory;
 }
 
@@ -57,5 +62,6 @@ export async function setFactoryGeofences(companyId, clientId, factoryId, payloa
     payload,
   );
 
+  remember("factories", response?.factory);
   return response?.factory;
 }

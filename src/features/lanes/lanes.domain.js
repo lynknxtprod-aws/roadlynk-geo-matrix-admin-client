@@ -1,5 +1,4 @@
 export const LANE_PAGE_SIZE = 20;
-export const ROUTE_PROVIDER = "valhalla";
 
 export function endpointCoordinates(endpoint) {
   const coordinates = endpoint?.location?.coordinates;

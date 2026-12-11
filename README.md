@@ -25,7 +25,7 @@ Map tiles are provided by OpenStreetMap. The map requires an internet connection
 
 ## API conventions
 
-Components use feature-level API modules and the shared `api` / `http` client from `src/lib/api/http.js`. Local development calls `/api/*` on the dev server and Vite's proxy forwards it unchanged to `API_PROXY_TARGET` (defaults to `http://localhost:3000`). Production hosting must provide an equivalent reverse proxy for `/api/*`, or configure `VITE_API_BASE_URL` and enable the appropriate backend CORS policy.
+Components use feature-level API modules and the shared `api` / `http` client from `src/shared/api/http.js`. Local development calls `/api/*` on the dev server and Vite's proxy forwards it unchanged to `API_PROXY_TARGET` (defaults to `http://localhost:3000`). Production hosting must provide an equivalent reverse proxy for `/api/*`, or configure `VITE_API_BASE_URL` and enable the appropriate backend CORS policy.
 
 ## Run locally
 
@@ -48,15 +48,6 @@ npm run build
 - Open **Distance Configurator** from a company's workspace and select a client to view that client's configured lanes.
 - Each lane connects one factory to one dealer belonging to the same client. The backend enforces one lane per factory/dealer pair.
 - Lane creation requires both endpoints to have GPS coordinates, a SAP distance in kilometres, and a selected truck route.
-- Truck route alternatives are requested from Valhalla using the `truck` costing model. The UI displays the alternatives on Leaflet / OpenStreetMap and saves the selected road distance, estimated duration, route option and geometry through the existing lane API.
-- SAP distance is a separate business value; it is not overwritten by the route engine's road distance.
-- The route integration is isolated in `src/features/lanes/routing/valhalla.js` so a future Google Routes API adapter can replace it without changing lane forms or the backend route payload.
-
-Routing configuration:
-
-```env
-VITE_VALHALLA_BASE_URL=https://valhalla1.openstreetmap.de
-VITE_VALHALLA_CLIENT_ID=roadlynk-admin
-```
-
-The default Valhalla URL is a public demonstration service with fair-use limits. It is suitable for initial development/testing, not a production service-level guarantee. Configure a suitable hosted or self-hosted Valhalla endpoint for production. See the [Valhalla public demo server guidance](https://valhalla.github.io/valhalla/start/introduction/).
+- Route alternatives come from the backend: `POST /api/companies/:companyId/lanes/routes/calculate` with `{ origin: { lat, lng }, destination: { lat, lng } }`. The backend calls the Google Routes API with its own key (`GOOGLE_MAPS_API_KEY` on the server) and returns up to three routes. The UI draws them on Google Maps (`VITE_GOOGLE_MAPS_API_KEY`) and saves the selected road distance, estimated duration, route option and geometry through the lane API.
+- SAP distance is a separate business value; it is not overwritten by the calculated road distance.
+- The call lives in `src/features/lanes/routing/routing.service.js`, so pages don't depend on the route provider.

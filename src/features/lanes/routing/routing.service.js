@@ -1,8 +1,7 @@
-// Provider boundary for lane routing. Keep UI pages dependent on this module,
-// not on a provider SDK or API response shape. Google Routes can replace the
-// Valhalla implementation here in a later migration.
-import { getTruckRouteAlternatives as getValhallaTruckRouteAlternatives } from "./valhalla.js";
+// Lane routing goes through the backend (POST /lanes/routes/calculate), which calls the
+// Google Routes API with the server's key. Pages use this module, not the API directly.
+import { calculateLaneRoutes } from "../lanes.api.js";
 
-export function getTruckRouteAlternatives(from, to, options) {
-  return getValhallaTruckRouteAlternatives(from, to, options);
+export function getTruckRouteAlternatives(companyId, from, to, options) {
+  return calculateLaneRoutes(companyId, from, to, options);
 }

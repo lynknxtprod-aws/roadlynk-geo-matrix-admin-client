@@ -1,4 +1,4 @@
-import { api, ApiError } from "../../lib/api/http.js";
+import { api, ApiError } from "@/shared/api/http.js";
 
 export async function getWarRoomSnapshot(companyId) {
   const response = await api.get("/api/war-room/trucks", {

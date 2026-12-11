@@ -1,6 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AdvancedMarker, Map, useMap } from "@vis.gl/react-google-maps";
-import { ArrowLeft } from "lucide-react";
 import useSWR, { useSWRConfig } from "swr";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
@@ -12,13 +11,13 @@ import { useGeofenceEditor } from "./geofence/useGeofenceEditor.js";
 import { GeofenceToolSidebar } from "./geofence/GeofenceToolSidebar.jsx";
 import { GeofenceZoneTabs } from "./geofence/GeofenceZoneTabs.jsx";
 import { GeofenceSaveButton, GeofenceSnackbar, useSnackbar } from "./geofence/GeofenceSaveControls.jsx";
-import { GoogleMapsProvider, GOOGLE_MAPS_MAP_ID } from "../../lib/maps/GoogleMapsProvider.jsx";
-import { ApiError } from "../../lib/api/http.js";
-import { useToast } from "../../components/ui/Toast.jsx";
+import { GoogleMapsProvider, GOOGLE_MAPS_MAP_ID } from "@/shared/lib/maps/GoogleMapsProvider.jsx";
+import { ApiError } from "@/shared/api/http.js";
+import { useToast } from "@/shared/components/common/Toast.jsx";
 
 const DEFAULT_CENTER = { lat: 13.0827, lng: 80.2707 };
 
-function GeofenceEditor({ factory, point, clientName, onSave, saving, onCancel }) {
+function GeofenceEditor({ factory, point, onSave, saving }) {
   const map = useMap();
   const { snack, showError, dismiss } = useSnackbar();
   const [activeTab, setActiveTab] = useState("factory");
@@ -82,18 +81,12 @@ function GeofenceEditor({ factory, point, clientName, onSave, saving, onCancel }
 
   return (
     <div className="mx-auto max-w-7xl space-y-5">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <button type="button" onClick={onCancel} aria-label="Back to factory overview" className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl border border-input bg-card shadow-sm hover:bg-secondary"><ArrowLeft className="size-4" /></button>
-          <div className="min-w-0">
-            <p className="text-xs text-muted-foreground">{clientName || "Client"} / {factory.factoryName}</p>
-            <h1 className="font-display text-2xl font-semibold tracking-tight">Geofence map editor</h1>
-            <p className="mt-0.5 text-sm text-muted-foreground">Draw the factory zones and the weighbridge zone, then press ✓ to save them together.</p>
-          </div>
-        </div>
+      <div>
+        <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Geofences · {factory.factoryName}</h1>
+        <p className="mt-1 text-sm text-slate-600">Draw the factory zones and the weighbridge zone, then press ✓ to save them together.</p>
       </div>
 
-      <section className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-card">
+      <section className="overflow-hidden rounded-[6px] border border-slate-200">
         {/* The map starts at the frame's top-left corner; Terra Draw relies on that in full screen. */}
         <div ref={frameRef} className="relative h-[calc(100vh-13rem)] min-h-[560px] w-full bg-slate-900">
           <Map
@@ -144,7 +137,7 @@ function GeofenceEditor({ factory, point, clientName, onSave, saving, onCancel }
             />
           </div>
         </div>
-        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-border/70 bg-secondary/20 px-4 py-3 text-xs text-muted-foreground">
+        <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-200 px-4 py-3 text-xs text-slate-500">
           <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ backgroundColor: ZONE_TYPES.factory.fill }} />Factory zone</span>
           <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ backgroundColor: ZONE_TYPES.weighbridge.fill }} />Weighbridge zone</span>
           <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-slate-600" />Factory GPS point</span>
@@ -206,10 +199,8 @@ export function GeofenceMapEditorPage() {
       <GeofenceEditor
         factory={factory}
         point={point}
-        clientName={clientName}
         onSave={save}
         saving={saving}
-        onCancel={backToOverview}
       />
     </GoogleMapsProvider>
   );

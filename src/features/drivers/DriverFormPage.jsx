@@ -1,6 +1,5 @@
 import { useMemo, useRef, useState } from "react";
-import { ArrowLeft } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate, useParams } from "react-router-dom";
 import { useSWRConfig } from "swr";
 
 import { createDriver } from "./drivers.api.js";
@@ -10,9 +9,9 @@ import {
   normalizeMobile,
   validateDriverForm,
 } from "./drivers.domain.js";
-import { ApiError } from "../../lib/api/http.js";
-import { Button } from "../../components/ui/Button.jsx";
-import { useToast } from "../../components/ui/Toast.jsx";
+import { ApiError } from "@/shared/api/http.js";
+import { Button } from "@/shared/components/common/Button.jsx";
+import { useToast } from "@/shared/components/common/Toast.jsx";
 
 function Field({
   label,
@@ -42,7 +41,7 @@ function Field({
         aria-describedby={
           error ? `${id}-error` : hint ? `${id}-hint` : undefined
         }
-        className={`h-10 w-full rounded-lg border bg-background px-3 text-sm shadow-sm outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/20 ${error ? "border-destructive" : "border-input"} ${mono ? "font-mono" : ""}`}
+        className={`h-10 w-full rounded-[6px] border bg-background px-3 text-sm shadow-sm outline-none transition-colors focus:border-accent focus:ring-2 focus:ring-accent/20 ${error ? "border-destructive" : "border-input"} ${mono ? "font-mono" : ""}`}
         {...props}
       />
       <div className="mt-1 min-h-4">
@@ -148,13 +147,6 @@ export function DriverFormPage() {
       className="mx-auto max-w-3xl space-y-6"
     >
       <div className="flex items-center gap-4 border-b border-border pb-4">
-        <Link
-          to={basePath}
-          aria-label="Back to drivers"
-          className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-input bg-background shadow-sm hover:bg-secondary"
-        >
-          <ArrowLeft className="size-4" />
-        </Link>
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight">
             Add driver
@@ -193,7 +185,6 @@ export function DriverFormPage() {
               }
               error={errorFor("mobileNumber")}
               hint="10-digit Indian mobile number. +91 prefix is optional."
-              // placeholder="9876543210"
               inputMode="tel"
               autoComplete="tel"
             />
@@ -206,7 +197,6 @@ export function DriverFormPage() {
                 setTouched((current) => ({ ...current, email: true }))
               }
               error={errorFor("email")}
-              // placeholder="driver@example.com"
               type="email"
               autoComplete="email"
             />
@@ -222,7 +212,6 @@ export function DriverFormPage() {
               }
               error={errorFor("licenceNumber")}
               hint="State code + RTO code + licence number."
-              // placeholder="TN01 20190012345"
               mono
               className="sm:col-span-2"
             />

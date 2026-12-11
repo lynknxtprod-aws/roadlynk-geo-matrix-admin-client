@@ -1,7 +1,6 @@
 import { useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import {
-  ArrowLeft,
   Factory,
   MapPin,
   Store,
@@ -10,19 +9,19 @@ import {
   Weight,
 } from "lucide-react";
 import { Link, useNavigate, useParams } from "react-router-dom";
-import { Button } from "../../components/ui/Button.jsx";
-import { SearchableSelect } from "../../components/ui/SearchableSelect.jsx";
-import { useToast } from "../../components/ui/Toast.jsx";
-import { getClients } from "../clients/clients.api.js";
+import { Button } from "@/shared/components/common/Button.jsx";
+import { SearchableSelect } from "@/shared/components/common/SearchableSelect.jsx";
+import { useToast } from "@/shared/components/common/Toast.jsx";
+import { getClients } from "@/features/clients";
 import { getFactories } from "../factories/factories.api.js";
 import { getDealers } from "../dealers/dealers.api.js";
-import { getTrucks } from "../trucks/trucks.api.js";
+import { getTrucks } from "@/features/trucks";
 import { getDrivers } from "../drivers/drivers.api.js";
 import { createDc } from "./dcs.api.js";
 import { dcApiErrorMessage, tonnageToBags } from "./dcs.domain.js";
 
 const inputClass =
-  "mt-1 h-10 w-full rounded-lg border border-input bg-background px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/15";
+  "mt-1 h-10 w-full rounded-[6px] border border-input bg-background px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/15";
 const companyPath = (id) => `/companies/${encodeURIComponent(id)}`;
 
 async function getAllPages(fetchPage, key) {
@@ -207,13 +206,6 @@ export function DcFormPage() {
   return (
     <form onSubmit={submit} noValidate className="mx-auto max-w-5xl space-y-5">
       <div className="flex items-center gap-4 border-b border-border pb-4">
-        <Link
-          to={`${companyPath(companyId)}/dc`}
-          aria-label="Back to delivery challans"
-          className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-input bg-background shadow-sm hover:bg-secondary"
-        >
-          <ArrowLeft className="size-4" />
-        </Link>
         <div>
           <h1 className="font-display text-2xl font-semibold tracking-tight">
             Create delivery challan

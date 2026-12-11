@@ -5,7 +5,8 @@ import {
   useMemo,
   useSyncExternalStore,
 } from "react";
-import { tokenStorage } from "../../lib/auth/tokenStorage.js";
+import { tokenStorage } from "@/shared/storage/tokenStorage.js";
+import { clearScope } from "@/shared/lib/scope/scopeStore.js";
 import { loginAdmin, logoutAdmin } from "./auth.api.js";
 
 const AuthContext = createContext(null);
@@ -17,6 +18,7 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (credentials) => {
     const tokens = await loginAdmin(credentials);
+    clearScope();
     tokenStorage.setTokens(tokens);
   }, []);
 
@@ -27,6 +29,7 @@ export function AuthProvider({ children }) {
       // Clear the local session even if the server call fails.
     } finally {
       tokenStorage.clear();
+      clearScope();
     }
   }, []);
 

@@ -13,11 +13,11 @@ import {
   WifiOff,
 } from "lucide-react";
 
-import { Button } from "../../components/ui/Button.jsx";
-import { SearchableSelect } from "../../components/ui/SearchableSelect.jsx";
-import { API_BASE_URL } from "../../lib/api/config.js";
-import { tokenStorage } from "../../lib/auth/tokenStorage.js";
-import { getCompanies } from "../companies/companies.api.js";
+import { Button } from "@/shared/components/common/Button.jsx";
+import { SearchableSelect } from "@/shared/components/common/SearchableSelect.jsx";
+import { API_BASE_URL } from "@/shared/api/config.js";
+import { tokenStorage } from "@/shared/storage/tokenStorage.js";
+import { getCompanies } from "@/features/companies";
 import { getWarRoomSnapshot } from "./war-room.api.js";
 import {
   formatWarRoomNumber,

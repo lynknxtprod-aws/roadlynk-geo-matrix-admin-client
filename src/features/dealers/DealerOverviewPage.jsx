@@ -8,42 +8,14 @@ import {
   Popup,
   useMap,
 } from "react-leaflet";
-import {
-  ArrowLeft,
-  Crosshair,
-  MapPin,
-  Pencil,
-  Phone,
-  Radius,
-  Store,
-  UserRound,
-} from "lucide-react";
+import { Crosshair, MapPin, Pencil, Phone, Radius, RefreshCw, UserRound } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router-dom";
 
 import { getDealer } from "./dealers.api.js";
-import {
-  dealerCoordinates,
-  dealerInitials,
-  formatDealerAddress,
-} from "./dealers.domain.js";
-import { getClient } from "../clients/clients.api.js";
-import { Button } from "../../components/ui/Button.jsx";
-
-function Detail({ icon: Icon, label, children }) {
-  return (
-    <div className="flex min-w-0 items-start gap-3">
-      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground">
-        <Icon className="size-4" />
-      </span>
-      <div className="min-w-0">
-        <dt className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-          {label}
-        </dt>
-        <dd className="mt-0.5 break-words text-sm">{children}</dd>
-      </div>
-    </div>
-  );
-}
+import { dealerCoordinates, formatDealerAddress } from "./dealers.domain.js";
+import { useClient } from "@/features/clients";
+import { CodeBadge } from "@/shared/components/common/CodeBadge.jsx";
+import { formatPhoneDisplay } from "@/shared/utils/formatPhone.js";
 
 function MapBounds({ point, radiusMeters }) {
   const map = useMap();
@@ -64,102 +36,60 @@ function MapBounds({ point, radiusMeters }) {
   return null;
 }
 
+/** Dealer marker plus the circular zone, whose radius comes from the parent client. */
 function DealerMapPreview({ dealer, point, zoneKm }) {
   const radiusMeters = Number(zoneKm) * 1000;
   const hasRadius = Number.isFinite(radiusMeters) && radiusMeters > 0;
   const center = point ? [point.lat, point.lng] : [13.0827, 80.2707];
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border/70">
-      <div className="flex flex-wrap items-center justify-between gap-3 border-b border-border/70 px-4 py-3 sm:px-5">
+    <section>
+      <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
         <div>
-          <h2 className="font-display text-sm font-semibold uppercase tracking-[0.16em]">
-            Dealer location
-          </h2>
-          <p className="mt-1 text-xs text-muted-foreground">
-            The circular zone is generated automatically from the parent
-            client's configuration.
-          </p>
+          <h2 className="text-base font-bold text-slate-900">Location</h2>
+          <p className="mt-0.5 text-xs text-slate-500">The zone radius comes from the client's settings.</p>
         </div>
         {hasRadius && (
-          <span className="inline-flex items-center gap-1.5 rounded-md bg-accent/10 px-2.5 py-1.5 text-xs font-semibold text-accent">
+          <span className="inline-flex items-center gap-1.5 rounded-md bg-slate-100 px-2.5 py-1.5 text-xs font-semibold text-slate-700">
             <Radius className="size-3.5" />
-            {zoneKm} km radius
+            {zoneKm} km zone
           </span>
         )}
       </div>
 
       {point && hasRadius ? (
-        <>
-          <MapContainer
-            center={center}
-            zoom={13}
-            scrollWheelZoom={false}
-            className="h-[300px] w-full"
-          >
-            <TileLayer
-              attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-            />
-            <MapBounds point={point} radiusMeters={radiusMeters} />
-            <Circle
-              center={center}
-              radius={radiusMeters}
-              pathOptions={{
-                color: "#0f766e",
-                fillColor: "#14b8a6",
-                fillOpacity: 0.16,
-                weight: 2,
-              }}
-            />
-            <CircleMarker
-              center={center}
-              radius={7}
-              pathOptions={{
-                color: "#ffffff",
-                weight: 2,
-                fillColor: "#0f766e",
-                fillOpacity: 1,
-              }}
-            >
-              <Popup>
-                <strong>{dealer.dealerName}</strong>
-                <br />
-                {point.lat.toFixed(6)}, {point.lng.toFixed(6)}
-              </Popup>
-            </CircleMarker>
-          </MapContainer>
-          <div className="flex flex-wrap items-center justify-between gap-2 border-t border-border/70 px-4 py-3 text-xs text-muted-foreground sm:px-5">
-            <span className="flex items-center gap-2">
-              <span className="size-2.5 rounded-full bg-teal-700" />
-              Dealer coordinates
-            </span>
-            <span>
-              Circle radius: {radiusMeters.toLocaleString("en-IN")} metres
-            </span>
-          </div>
-        </>
+        <MapContainer center={center} zoom={13} scrollWheelZoom={false} className="h-[340px] w-full rounded-[6px] border border-slate-200">
+          <TileLayer
+            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
+            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
+          />
+          <MapBounds point={point} radiusMeters={radiusMeters} />
+          <Circle center={center} radius={radiusMeters} pathOptions={{ color: "#dc2626", fillColor: "#ef4444", fillOpacity: 0.12, weight: 2 }} />
+          <CircleMarker center={center} radius={7} pathOptions={{ color: "#ffffff", weight: 2, fillColor: "#dc2626", fillOpacity: 1 }}>
+            <Popup>
+              <strong>{dealer.dealerName}</strong>
+            </Popup>
+          </CircleMarker>
+        </MapContainer>
       ) : (
-        <div className="grid min-h-[260px] place-items-center px-6 py-10 text-center">
-          <div>
-            <MapPin className="mx-auto size-8 text-muted-foreground/50" />
-            <p className="mt-3 text-sm font-medium">
-              {!point
-                ? "Dealer coordinates not available"
-                : "Client zone radius unavailable"}
-            </p>
-            <p className="mx-auto mt-1 max-w-md text-xs leading-5 text-muted-foreground">
-              {!point
-                ? "Update the dealer with latitude and longitude to display its map marker and circular zone."
-                : "The map needs a valid zoneKm value from the parent client to calculate the circular zone."}
-            </p>
-          </div>
+        <div className="py-14 text-center">
+          <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-400">
+            <MapPin className="size-6" />
+          </span>
+          <p className="mt-3 text-sm font-bold text-slate-900">{!point ? "No GPS point yet" : "Client zone radius not set"}</p>
+          <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">
+            {!point ? "Edit the dealer and add latitude and longitude to show it on the map." : "Set the client's zone radius to draw the dealer's zone."}
+          </p>
         </div>
       )}
-    </div>
+    </section>
   );
 }
 
+const secondaryButton =
+  "inline-flex items-center gap-2 rounded-[6px] border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50";
+
+/** One dealer: its details, then its location and zone. Navigation back is in the breadcrumb. */
 export function DealerOverviewPage() {
   const { companyId, clientId, dealerId } = useParams();
   const location = useLocation();
@@ -179,43 +109,33 @@ export function DealerOverviewPage() {
     error: clientError,
     isLoading: clientLoading,
     mutate: mutateClient,
-  } = useSWR(["client", companyId, clientId], ([, company, id]) =>
-    getClient(company, id),
-  );
+  } = useClient(companyId, clientId);
 
   const point = dealerCoordinates(dealer);
   const clientName = client?.clientName || location.state?.clientName;
 
   if (isLoading || clientLoading) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4" aria-busy="true">
-        <div className="h-44 animate-pulse rounded-2xl bg-secondary" />
-        <div className="h-72 animate-pulse rounded-2xl bg-secondary" />
+      <div className="mx-auto max-w-6xl space-y-5" aria-busy="true">
+        <div className="h-16 animate-pulse rounded-[6px] bg-slate-100" />
+        <div className="h-80 animate-pulse rounded-[6px] bg-slate-100" />
       </div>
     );
   }
 
   if (error || !dealer) {
     return (
-      <div className="mx-auto max-w-lg rounded-xl border border-border/70 bg-card px-6 py-14 text-center shadow-card">
-        <p className="font-medium">
-          {error ? "Couldn't load this dealer" : "Dealer not found"}
-        </p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {error?.message ||
-            "It may have been removed, or the link is incorrect."}
-        </p>
+      <div className="mx-auto max-w-lg px-6 py-14 text-center">
+        <p className="text-sm font-bold text-slate-900">{error ? "Couldn't load this dealer" : "Dealer not found"}</p>
+        <p className="mt-1 text-xs text-slate-500">{error?.message || "It may have been removed, or the link is incorrect."}</p>
         <div className="mt-5 flex justify-center gap-3">
           {error && (
-            <Button variant="secondary" onClick={() => mutate()}>
+            <button type="button" className={secondaryButton} onClick={() => mutate()}>
+              <RefreshCw className="size-4" />
               Try again
-            </Button>
+            </button>
           )}
-          <Link
-            to={basePath}
-            state={{ clientName }}
-            className="inline-flex h-9 items-center px-3 text-sm font-medium text-accent hover:underline"
-          >
+          <Link to={basePath} state={{ clientName }} className={secondaryButton}>
             Back to dealers
           </Link>
         </div>
@@ -223,89 +143,58 @@ export function DealerOverviewPage() {
     );
   }
 
+  const address = formatDealerAddress(dealer.address);
+
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <Link
-            to={basePath}
-            state={{ clientName }}
-            aria-label="Back to dealers"
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl border border-input bg-card shadow-sm transition hover:bg-secondary"
-          >
-            <ArrowLeft className="size-4" />
-          </Link>
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-muted-foreground">
-              {clientName || "Client"} <span className="px-1">/</span> Dealer
-              overview
-            </p>
-            <h1 className="truncate font-display text-2xl font-semibold tracking-tight">
-              {dealer.dealerName}
-            </h1>
+    <div className="mx-auto max-w-6xl space-y-8">
+      {/* Details */}
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 space-y-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">{dealer.dealerName}</h1>
+            <CodeBadge code={dealer.dealerCode} />
+          </div>
+          <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-slate-600">
+            {dealer.contactPerson && (
+              <span className="inline-flex items-center gap-1.5">
+                <UserRound className="size-3.5 shrink-0 text-slate-400" />
+                {dealer.contactPerson}
+              </span>
+            )}
+            {dealer.phone && (
+              <span className="inline-flex items-center gap-1.5">
+                <Phone className="size-3.5 shrink-0 text-slate-400" />
+                <span className="font-mono">{formatPhoneDisplay(dealer.phone)}</span>
+              </span>
+            )}
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="size-3.5 shrink-0 text-slate-400" />
+              {address || "No address"}
+            </span>
+            {point && (
+              <span className="inline-flex items-center gap-1.5">
+                <Crosshair className="size-3.5 shrink-0 text-slate-400" />
+                <span className="font-mono">{`${point.lat.toFixed(6)}, ${point.lng.toFixed(6)}`}</span>
+              </span>
+            )}
           </div>
         </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            to={`${basePath}/${encodeURIComponent(dealerId)}/edit`}
-            state={{ clientName }}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-input bg-card px-4 text-sm font-medium shadow-sm transition hover:bg-secondary"
-          >
-            <Pencil className="size-4" />
-            Edit dealer
-          </Link>
-          {/* Keep dealer deletion out of the overview, following the Factory overview pattern. */}
-        </div>
-      </div>
-
-      <section className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-card">
-        <div className="flex flex-wrap items-center gap-4 border-b border-border/70 p-5 sm:p-6">
-          <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-accent/10 font-display text-lg font-semibold text-accent">
-            {dealerInitials(dealer.dealerName)}
-          </span>
-          <div className="min-w-0 flex-1">
-            <h2 className="font-display text-xl font-semibold">
-              {dealer.dealerName}
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              Dealer code: {dealer.dealerCode || "—"}
-            </p>
-          </div>
-          <span
-            className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ${point ? "bg-emerald-500/10 text-emerald-700" : "bg-secondary text-muted-foreground"}`}
-          >
-            <span
-              className={`size-1.5 rounded-full ${point ? "bg-emerald-500" : "bg-muted-foreground/50"}`}
-            />
-            {point ? "Coordinates configured" : "Coordinates not configured"}
-          </span>
-        </div>
-
-        {/* <dl className="grid gap-5 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
-          <Detail icon={MapPin} label="Dealer address">{formatDealerAddress(dealer.address) || "Address not provided"}</Detail>
-          <Detail icon={Crosshair} label="GPS coordinates"><span className="font-mono">{point ? `${point.lat.toFixed(6)}, ${point.lng.toFixed(6)}` : "Not provided"}</span></Detail>
-          <Detail icon={UserRound} label="Contact person">{dealer.contactPerson || "—"}</Detail>
-          <Detail icon={Phone} label="Phone">{dealer.phone || "—"}</Detail>
-          <Detail icon={Store} label="Parent client">{client?.clientName || "—"}</Detail>
-          <Detail icon={Radius} label="Zone radius">{client?.zoneKm != null ? `${client.zoneKm} km · inherited from client` : "Client zone unavailable"}</Detail>
-        </dl> */}
-      </section>
+        <Link to={`${basePath}/${encodeURIComponent(dealerId)}/edit`} state={{ clientName }} className={secondaryButton}>
+          <Pencil className="size-4" />
+          Edit
+        </Link>
+      </header>
 
       {clientError ? (
-        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-destructive/20 bg-destructive/5 p-4">
-          <p className="text-sm text-destructive">
-            Couldn't load the client's zone configuration: {clientError.message}
-          </p>
-          <Button variant="secondary" onClick={() => mutateClient()}>
-            Retry client details
-          </Button>
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-[6px] border border-red-200 bg-red-50 p-4">
+          <p className="text-sm text-red-700">Couldn't load the client's zone radius: {clientError.message}</p>
+          <button type="button" className={secondaryButton} onClick={() => mutateClient()}>
+            <RefreshCw className="size-4" />
+            Retry
+          </button>
         </div>
       ) : (
-        <DealerMapPreview
-          dealer={dealer}
-          point={point}
-          zoneKm={client?.zoneKm}
-        />
+        <DealerMapPreview dealer={dealer} point={point} zoneKm={client?.zoneKm} />
       )}
     </div>
   );

@@ -14,9 +14,9 @@ import {
   UserRound,
 } from "lucide-react";
 
-import { Button } from "../../components/ui/Button.jsx";
-import { getClient } from "../clients/clients.api.js";
-import { getTripDetails, TRIP_GPS_PAGE_SIZE } from "../trucks/trips.api.js";
+import { Button } from "@/shared/components/common/Button.jsx";
+import { getClient } from "@/features/clients";
+import { getTripDetails, TRIP_GPS_PAGE_SIZE } from "./services/tripsService.js";
 import { TripMap } from "./TripMap.jsx";
 import { createWarRoomSocket } from "../war-room/war-room.socket.js";
 

@@ -3,9 +3,9 @@ import useSWR from "swr";
 import { ArrowLeft, ArrowRight, Clock3, MapPin, RefreshCw, Truck as TruckIcon } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router-dom";
 
-import { Button } from "../../components/ui/Button.jsx";
-import { getTruckById, getTruckTripHistory, TRIP_HISTORY_PAGE_SIZE } from "../trucks/trips.api.js";
-import { truckProviderLabel } from "../trucks/trucks.domain.js";
+import { Button } from "@/shared/components/common/Button.jsx";
+import { getTruckById, getTruckTripHistory, TRIP_HISTORY_PAGE_SIZE } from "./services/tripsService.js";
+import { truckProviderLabel } from "@/features/trucks";
 
 function formatDate(value, withTime = true) {
   if (!value) return "—";
@@ -82,7 +82,6 @@ export function TruckTripsPage() {
   return (
     <section className="mx-auto max-w-6xl space-y-6">
       <div>
-        <Link to={basePath} className="mb-2 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-accent"><ArrowLeft className="size-3.5" />Back to trucks</Link>
         <div className="flex flex-wrap items-start justify-between gap-3">
           <div>
             <h1 className="font-display text-2xl font-semibold tracking-tight">Truck trip history</h1>

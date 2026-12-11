@@ -1,16 +1,7 @@
-import { useEffect, useState } from "react";
-import useSWR, { useSWRConfig } from "swr";
-import {
-  ArrowLeft,
-  Circle,
-  MapPin,
-  Pencil,
-  Plus,
-  Trash2,
-  Shapes,
-  Crosshair,
-} from "lucide-react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { useEffect } from "react";
+import useSWR from "swr";
+import { Circle, Crosshair, MapPin, Pencil, PenTool, RefreshCw, Shapes } from "lucide-react";
+import { Link, useLocation, useParams } from "react-router-dom";
 import {
   AdvancedMarker,
   Circle as MapCircle,
@@ -19,51 +10,15 @@ import {
   useMap,
 } from "@vis.gl/react-google-maps";
 
-import { deleteFactory, getFactory } from "./factories.api.js";
-import {
-  factoryCoordinates,
-  formatFactoryAddress,
-  factoryInitials,
-} from "./factories.domain.js";
-import {
-  describeShape,
-  readGeofences,
-  shapeExtent,
-} from "./geofence/geofence.geometry.js";
+import { getFactory } from "./factories.api.js";
+import { factoryCoordinates, formatFactoryAddress } from "./factories.domain.js";
+import { describeShape, readGeofences, shapeExtent } from "./geofence/geofence.geometry.js";
 import { ZONE_TYPES } from "./geofence/geofence.rules.js";
+import { CodeBadge } from "@/shared/components/common/CodeBadge.jsx";
 import {
   GoogleMapsProvider,
   GOOGLE_MAPS_MAP_ID,
-} from "../../lib/maps/GoogleMapsProvider.jsx";
-import { Button } from "../../components/ui/Button.jsx";
-import { useToast } from "../../components/ui/Toast.jsx";
-
-function formatDate(value) {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-  }).format(date);
-}
-
-function Detail({ icon: Icon, label, children }) {
-  return (
-    <div className="flex min-w-0 items-start gap-3">
-      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-secondary text-muted-foreground">
-        <Icon className="size-4" />
-      </span>
-      <div className="min-w-0">
-        <dt className="text-[0.68rem] font-semibold uppercase tracking-[0.14em] text-muted-foreground">
-          {label}
-        </dt>
-        <dd className="mt-0.5 break-words text-sm">{children}</dd>
-      </div>
-    </div>
-  );
-}
+} from "@/shared/lib/maps/GoogleMapsProvider.jsx";
 
 function MapBounds({ zones, factoryPoint }) {
   const map = useMap();
@@ -83,10 +38,18 @@ function MapBounds({ zones, factoryPoint }) {
   return null;
 }
 
+const styleOf = (zoneType) => ({
+  strokeColor: ZONE_TYPES[zoneType].stroke,
+  strokeWeight: 2.5,
+  fillColor: ZONE_TYPES[zoneType].fill,
+  fillOpacity: 0.45,
+  clickable: false,
+});
+
 /** Read-only Google Maps preview of the saved factory and weighbridge zones. */
 function ZoneMapPreview({ zones, factoryPoint }) {
   return (
-    <div className="overflow-hidden rounded-xl border border-border/70">
+    <div className="overflow-hidden rounded-[6px] border border-slate-200">
       <GoogleMapsProvider fallbackClassName="h-[280px]">
         <Map
           className="h-[280px] w-full"
@@ -100,30 +63,13 @@ function ZoneMapPreview({ zones, factoryPoint }) {
           clickableIcons={false}
         >
           <MapBounds zones={zones} factoryPoint={factoryPoint} />
-          {zones.map(({ zoneType, shape }, index) => {
-            const type = ZONE_TYPES[zoneType];
-            const style = {
-              strokeColor: type.stroke,
-              strokeWeight: 2.5,
-              fillColor: type.fill,
-              fillOpacity: 0.45,
-              clickable: false,
-            };
-            return shape.shape === "circle" ? (
-              <MapCircle
-                key={`${zoneType}-${index}`}
-                center={shape.center}
-                radius={shape.radiusMeters}
-                {...style}
-              />
+          {zones.map(({ zoneType, shape }, index) =>
+            shape.shape === "circle" ? (
+              <MapCircle key={index} center={shape.center} radius={shape.radiusMeters} {...styleOf(zoneType)} />
             ) : (
-              <MapPolygon
-                key={`${zoneType}-${index}`}
-                paths={[shape.points]}
-                {...style}
-              />
-            );
-          })}
+              <MapPolygon key={index} paths={[shape.points]} {...styleOf(zoneType)} />
+            ),
+          )}
           {factoryPoint && (
             <AdvancedMarker position={factoryPoint} title="Factory GPS point">
               <span className="block size-3.5 rounded-full border-2 border-white bg-slate-600 shadow" />
@@ -135,83 +81,50 @@ function ZoneMapPreview({ zones, factoryPoint }) {
   );
 }
 
+const secondaryButton =
+  "inline-flex items-center gap-2 rounded-[6px] border border-slate-200 bg-white px-3.5 py-2 text-sm font-semibold text-slate-700 transition-colors hover:bg-slate-50";
+const primaryButton =
+  "inline-flex items-center gap-2 rounded-[6px] bg-red-600 px-3.5 py-2 text-sm font-semibold text-white shadow-sm shadow-red-600/25 transition-colors hover:bg-red-700";
+
+/** One factory: its details, then its geofences on a map. Navigation back is in the breadcrumb. */
 export function FactoryOverviewPage() {
   const { companyId, clientId, factoryId } = useParams();
   const location = useLocation();
-  const navigate = useNavigate();
-  const toast = useToast();
-  const { mutate: mutateCache } = useSWRConfig();
   const clientName = location.state?.clientName;
   const basePath = `/companies/${encodeURIComponent(companyId)}/clients/${encodeURIComponent(clientId)}/factories`;
-  const {
-    data: factory,
-    error,
-    isLoading,
-    mutate,
-  } = useSWR(["factory", companyId, clientId, factoryId], () =>
+  const { data: factory, error, isLoading, mutate } = useSWR(["factory", companyId, clientId, factoryId], () =>
     getFactory(companyId, clientId, factoryId),
   );
-  const [deletingFactory, setDeletingFactory] = useState(false);
 
   const point = factoryCoordinates(factory);
   const geofences = readGeofences(factory);
   const zones = [
     ...geofences.factory.map((shape) => ({ zoneType: "factory", shape })),
-    ...(geofences.weighbridge
-      ? [{ zoneType: "weighbridge", shape: geofences.weighbridge }]
-      : []),
+    ...(geofences.weighbridge ? [{ zoneType: "weighbridge", shape: geofences.weighbridge }] : []),
   ];
-
-  const handleDeleteFactory = async () => {
-    if (!window.confirm(`Permanently delete "${factory.factoryName}"?`)) return;
-    setDeletingFactory(true);
-    try {
-      await deleteFactory(companyId, clientId, factoryId);
-      await mutateCache(
-        (key) =>
-          Array.isArray(key) &&
-          key[0] === "factories" &&
-          key[1] === companyId &&
-          key[2] === clientId,
-      );
-      toast.success("Factory deleted");
-      navigate(basePath, { state: { clientName } });
-    } catch (deleteError) {
-      toast.error(deleteError?.message || "Unable to delete factory.");
-      setDeletingFactory(false);
-    }
-  };
 
   if (isLoading) {
     return (
-      <div className="mx-auto max-w-5xl space-y-4" aria-busy="true">
-        <div className="h-44 animate-pulse rounded-2xl bg-secondary" />
-        <div className="h-72 animate-pulse rounded-2xl bg-secondary" />
+      <div className="mx-auto max-w-6xl space-y-5" aria-busy="true">
+        <div className="h-16 animate-pulse rounded-[6px] bg-slate-100" />
+        <div className="h-80 animate-pulse rounded-[6px] bg-slate-100" />
       </div>
     );
   }
 
   if (error || !factory) {
     return (
-      <div className="mx-auto max-w-lg rounded-xl border border-border/70 bg-card px-6 py-14 text-center shadow-card">
-        <p className="font-medium">
-          {error ? "Couldn't load this factory" : "Factory not found"}
-        </p>
-        <p className="mt-1 text-sm text-muted-foreground">
-          {error?.message ||
-            "It may have been removed, or the link is incorrect."}
-        </p>
+      <div className="mx-auto max-w-lg px-6 py-14 text-center">
+        <p className="text-sm font-bold text-slate-900">{error ? "Couldn't load this factory" : "Factory not found"}</p>
+        <p className="mt-1 text-xs text-slate-500">{error?.message || "It may have been removed, or the link is incorrect."}</p>
         <div className="mt-5 flex justify-center gap-3">
           {error && (
-            <Button variant="secondary" onClick={() => mutate()}>
+            <button type="button" className={secondaryButton} onClick={() => mutate()}>
+              <RefreshCw className="size-4" />
               Try again
-            </Button>
+            </button>
           )}
-          <Link
-            to={basePath}
-            state={{ clientName }}
-            className="inline-flex h-9 items-center px-3 text-sm font-medium text-accent hover:underline"
-          >
+          <Link to={basePath} state={{ clientName }} className={secondaryButton}>
             Back to factories
           </Link>
         </div>
@@ -220,183 +133,85 @@ export function FactoryOverviewPage() {
   }
 
   const geofencePath = `${basePath}/${encodeURIComponent(factoryId)}/geofence`;
+  const address = formatFactoryAddress(factory.address);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-6">
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <div className="flex min-w-0 items-center gap-3">
-          <Link
-            to={basePath}
-            state={{ clientName }}
-            aria-label="Back to factories"
-            className="inline-flex size-10 shrink-0 items-center justify-center rounded-xl border border-input bg-card shadow-sm transition hover:bg-secondary"
-          >
-            <ArrowLeft className="size-4" />
-          </Link>
-          <div className="min-w-0">
-            <p className="text-xs font-medium text-muted-foreground">
-              {clientName || "Client"} <span className="px-1">/</span> Factory
-              overview
-            </p>
-            <h1 className="truncate font-display text-2xl font-semibold tracking-tight">
-              {factory.factoryName}
-            </h1>
+    <div className="mx-auto max-w-6xl space-y-8">
+      {/* Details */}
+      <header className="flex flex-wrap items-start justify-between gap-4">
+        <div className="min-w-0 space-y-2">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">{factory.factoryName}</h1>
+            <CodeBadge code={factory.factoryCode} />
           </div>
-        </div>
-        <div className="flex flex-wrap gap-2">
-          <Link
-            to={`${basePath}/${encodeURIComponent(factoryId)}/edit`}
-            state={{ clientName }}
-            className="inline-flex h-10 items-center gap-2 rounded-xl border border-input bg-card px-4 text-sm font-medium shadow-sm transition hover:bg-secondary"
-          >
-            <Pencil className="size-4" />
-            Edit factory
-          </Link>
-          {/* <Button
-            variant="ghost"
-            className="h-10 text-destructive hover:bg-destructive/10 hover:text-destructive"
-            loading={deletingFactory}
-            onClick={handleDeleteFactory}
-          >
-            <Trash2 />
-            Delete
-          </Button> */}
-        </div>
-      </div>
-
-      <section className="overflow-hidden rounded-2xl border border-border/70 bg-card shadow-card">
-        <div className="flex flex-wrap items-center gap-4 border-b border-border/70 p-5 sm:p-6">
-          <span className="grid size-14 shrink-0 place-items-center rounded-2xl bg-accent/10 font-display text-lg font-semibold text-accent">
-            {factoryInitials(factory.factoryName)}
-          </span>
-          <div className="min-w-0 flex-1">
-            <h2 className="font-display text-xl font-semibold">
-              {factory.factoryName}
-            </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              {factory.factoryCode
-                ? `Factory code: ${factory.factoryCode}`
-                : "Factory profile"}{" "}
-            </p>
-          </div>
-          <span
-            className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ${zones.length ? "bg-emerald-500/10 text-emerald-700" : "bg-secondary text-muted-foreground"}`}
-          >
-            <span
-              className={`size-1.5 rounded-full ${zones.length ? "bg-emerald-500" : "bg-muted-foreground/50"}`}
-            />
-            {zones.length
-              ? `${zones.length} ${zones.length === 1 ? "Zone" : "Zones"}`
-              : "Zone not configured"}
-          </span>
-        </div>
-        {/* <dl className="grid gap-5 p-5 sm:grid-cols-2 sm:p-6 lg:grid-cols-3">
-          <Detail icon={MapPin} label="Factory address">
-            {formatFactoryAddress(factory.address) || "Address not provided"}
-          </Detail>
-          <Detail icon={Crosshair} label="GPS coordinates">
-            <span className="font-mono">
-              {point
-                ? `${point.lat.toFixed(6)}, ${point.lng.toFixed(6)}`
-                : "Not provided"}
+          <div className="flex flex-wrap gap-x-5 gap-y-1.5 text-sm text-slate-600">
+            <span className="inline-flex items-center gap-1.5">
+              <MapPin className="size-3.5 shrink-0 text-slate-400" />
+              {address || "No address"}
             </span>
-          </Detail>
-          <Detail icon={MapPin} label="City">
-            {factory.address?.city || "—"}
-          </Detail>
-          <Detail icon={MapPin} label="District">
-            {factory.address?.district || "—"}
-          </Detail>
-          <Detail icon={MapPin} label="State">
-            {factory.address?.state || "—"}
-          </Detail>
-          <Detail icon={MapPin} label="PIN code">
-            {factory.address?.pincode || "—"}
-          </Detail>
-        </dl> */}
-      </section>
+            <span className="inline-flex items-center gap-1.5">
+              <Crosshair className="size-3.5 shrink-0 text-slate-400" />
+              <span className="font-mono">{point ? `${point.lat.toFixed(6)}, ${point.lng.toFixed(6)}` : "No GPS point"}</span>
+            </span>
+          </div>
+        </div>
+        <Link to={`${basePath}/${encodeURIComponent(factoryId)}/edit`} state={{ clientName }} className={secondaryButton}>
+          <Pencil className="size-4" />
+          Edit
+        </Link>
+      </header>
 
-      <section className="space-y-4">
-        <div className="flex flex-wrap items-end justify-between gap-3">
+      {/* Geofences */}
+      <section>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-b border-slate-200 pb-3">
           <div>
-            <p className="eyebrow text-accent">Operational boundaries</p>
-            <h2 className="mt-1 font-display text-xl font-semibold">
+            <h2 className="flex items-center gap-2 text-base font-bold text-slate-900">
               Geofences
+              {zones.length > 0 && (
+                <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[11px] font-bold tabular-nums text-slate-600">{zones.length}</span>
+              )}
             </h2>
-            <p className="mt-1 text-sm text-muted-foreground">
-              The factory zones and the weighbridge zone used to detect entry,
-              exit and weighing events.
-            </p>
+            <p className="mt-0.5 text-xs text-slate-500">Where entry, exit and weighing are detected.</p>
           </div>
-          <div className="flex flex-wrap gap-2">
-            <Button
-              className="h-10"
-              onClick={() => navigate(geofencePath, { state: { clientName } })}
-            >
-              <Plus />
-              {zones.length ? "Edit geofences" : "Draw geofences"}
-            </Button>
-          </div>
+          <Link to={geofencePath} state={{ clientName }} className={primaryButton}>
+            <PenTool className="size-4" />
+            {zones.length ? "Edit geofences" : "Draw geofences"}
+          </Link>
         </div>
 
         {zones.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-border bg-card px-6 py-12 text-center">
-            <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-accent/10 text-accent">
-              <Shapes className="size-5" />
+          <div className="py-14 text-center">
+            <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-400">
+              <Shapes className="size-6" />
             </span>
-            <h3 className="mt-4 font-display text-base font-semibold">
-              No Zone yet
-            </h3>
-            <p className="mx-auto mt-1 max-w-md text-sm text-muted-foreground">
-              Draw at least one factory zone and the weighbridge zone to
-              define where entry, exit and weighing events are detected.
-            </p>
-            <Button
-              className="mt-5"
-              onClick={() => navigate(geofencePath, { state: { clientName } })}
-            >
-              <Plus />
-              Create first geofence
-            </Button>
+            <p className="mt-3 text-sm font-bold text-slate-900">No geofences yet</p>
+            <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">Draw the factory zones and the weighbridge zone on the map.</p>
           </div>
         ) : (
-          <div className="grid gap-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(18rem,0.7fr)]">
+          <div className="grid gap-5 pt-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(16rem,0.7fr)]">
             <ZoneMapPreview zones={zones} factoryPoint={point} />
-            <div className="space-y-3">
+            <ul className="divide-y divide-slate-100 self-start">
               {zones.map(({ zoneType, shape }, index) => {
                 const type = ZONE_TYPES[zoneType];
-                const number =
-                  zones.slice(0, index + 1).filter((z) => z.zoneType === zoneType).length;
+                const number = zones.slice(0, index + 1).filter((zone) => zone.zoneType === zoneType).length;
                 return (
-                  <div
-                    key={`${zoneType}-${index}`}
-                    className="flex items-center gap-3 rounded-xl border border-border/70 bg-card p-4 shadow-sm"
-                  >
+                  <li key={index} className="flex items-center gap-3 py-3">
                     <span
-                      className="grid size-10 shrink-0 place-items-center rounded-xl"
+                      className="grid size-9 shrink-0 place-items-center rounded-[6px]"
                       style={{ backgroundColor: `${type.fill}1f`, color: type.stroke }}
                     >
-                      {shape.shape === "circle" ? (
-                        <Circle className="size-4" />
-                      ) : (
-                        <Shapes className="size-4" />
-                      )}
+                      {shape.shape === "circle" ? <Circle className="size-4" /> : <Shapes className="size-4" />}
                     </span>
-                    <div className="min-w-0 flex-1">
-                      <p className="text-sm font-semibold">
-                        {type.max === 1 ? type.singular : `${type.singular} ${number}`}
-                      </p>
-                      <p className="mt-0.5 text-xs text-muted-foreground">
+                    <div className="min-w-0">
+                      <p className="text-sm font-semibold text-slate-900">{type.max === 1 ? type.singular : `${type.singular} ${number}`}</p>
+                      <p className="mt-0.5 text-xs text-slate-500">
                         <span className="capitalize">{shape.shape}</span> · {describeShape(shape)}
                       </p>
                     </div>
-                    <span className="text-xs font-medium text-emerald-700">
-                      Saved
-                    </span>
-                  </div>
+                  </li>
                 );
               })}
-            </div>
+            </ul>
           </div>
         )}
       </section>

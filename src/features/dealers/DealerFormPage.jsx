@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
-import { ArrowLeft, LocateFixed } from "lucide-react";
+import { LocateFixed } from "lucide-react";
 import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
 
 import { createDealer, getDealer, updateDealer } from "./dealers.api.js";
@@ -12,10 +12,10 @@ import {
   toUpdateDealerBody,
   validateDealerForm,
 } from "./dealers.domain.js";
-import { getClient } from "../clients/clients.api.js";
-import { ApiError } from "../../lib/api/http.js";
-import { Button } from "../../components/ui/Button.jsx";
-import { useToast } from "../../components/ui/Toast.jsx";
+import { useClient } from "@/features/clients";
+import { ApiError } from "@/shared/api/http.js";
+import { Button } from "@/shared/components/common/Button.jsx";
+import { useToast } from "@/shared/components/common/Toast.jsx";
 
 function Field({ label, name, value, onChange, onBlur, error, hint, className = "", mono = false, ...inputProps }) {
   const id = `dealer-${name}`;
@@ -33,7 +33,7 @@ function Field({ label, name, value, onChange, onBlur, error, hint, className = 
         onBlur={onBlur}
         aria-invalid={Boolean(error)}
         aria-describedby={[error ? errorId : "", hint ? hintId : ""].filter(Boolean).join(" ") || undefined}
-        className={`h-10 w-full rounded-lg border bg-background px-3 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-accent focus:ring-2 focus:ring-accent/20 ${error ? "border-destructive" : "border-input"} ${mono ? "font-mono" : ""}`}
+        className={`h-10 w-full rounded-[6px] border bg-background px-3 text-sm shadow-sm outline-none transition-colors placeholder:text-muted-foreground focus:border-accent focus:ring-2 focus:ring-accent/20 ${error ? "border-destructive" : "border-input"} ${mono ? "font-mono" : ""}`}
         {...inputProps}
       />
       <div className="mt-1 min-h-4">
@@ -64,10 +64,7 @@ export function DealerFormPage({ editing = false }) {
     ([, company, client, id]) => getDealer(company, client, id),
     { revalidateOnFocus: false },
   );
-  const { data: client } = useSWR(
-    ["client", companyId, clientId],
-    ([, company, id]) => getClient(company, id),
-  );
+  const { data: client } = useClient(companyId, clientId);
 
   const [values, setValues] = useState(EMPTY_DEALER_FORM);
   const [touched, setTouched] = useState({});
@@ -195,10 +192,7 @@ export function DealerFormPage({ editing = false }) {
   return (
     <form ref={formRef} onSubmit={handleSubmit} noValidate className="mx-auto max-w-3xl space-y-6">
       {/* Header */}
-      <div className="flex items-center gap-4 border-b border-border pb-4">
-        <Link to={editing ? `${basePath}/${dealerId}` : basePath} state={{ clientName }} aria-label="Back to dealers" className="inline-flex size-9 shrink-0 items-center justify-center rounded-md border border-input bg-background shadow-sm hover:bg-secondary">
-          <ArrowLeft className="size-4" />
-        </Link>
+      <div className="border-b border-border pb-4">
         <div className="min-w-0">
           <h1 className="font-display text-2xl font-semibold tracking-tight">{editing ? "Edit dealer" : "Add dealer"}</h1>
           <p className="mt-1 truncate text-sm text-muted-foreground">{editing ? dealer?.dealerName : clientName ? `Register a dealer for ${clientName}.` : "Register a dealer for this client."}</p>
@@ -213,7 +207,7 @@ export function DealerFormPage({ editing = false }) {
             {field("dealerName", "Dealer name", { autoComplete: "organization", autoFocus: !editing, className: "sm:col-span-2" })}
             {field("dealerCode", "Dealer code", { mono: true, hint: "2–20 letters, numbers or hyphens.", className: "sm:col-span-2", uppercase: true })}
             {field("contactPerson", "Contact person", { autoComplete: "name" })}
-            {field("phone", "Mobile number", { inputMode: "tel", hint: "10-digit Indian mobile number.", placeholder: "9876543210" })}
+            {field("phone", "Mobile number", { inputMode: "tel", hint: "10-digit Indian mobile number." })}
           </div>
         </section>
 
@@ -241,8 +235,8 @@ export function DealerFormPage({ editing = false }) {
             </div>
             {geo.error && <p className="text-xs text-destructive">{geo.error}</p>}
             <div className="grid gap-3 sm:grid-cols-2">
-              {field("lat", "Latitude", { inputMode: "decimal", mono: true, placeholder: "11.664300" })}
-              {field("lng", "Longitude", { inputMode: "decimal", mono: true, placeholder: "78.146000" })}
+              {field("lat", "Latitude", { inputMode: "decimal", mono: true })}
+              {field("lng", "Longitude", { inputMode: "decimal", mono: true })}
             </div>
             <p className="text-xs text-muted-foreground">The coordinates mark the centre of the dealer's automatically generated circular zone.</p>
           </div>
