@@ -77,3 +77,25 @@ export async function getTruckById(companyId, truckId, { signal } = {}) {
   }
   return null;
 }
+
+/**
+ * The truck's current active trip, or null when it has none (the server answers 404).
+ * The endpoint returns the trip document itself, not a `{ trip }` wrapper.
+ */
+export async function getActiveTripByTruckNumber(truckNumber) {
+  let trip;
+  try {
+    trip = await api.get(
+      `/api/trucks/${encodeURIComponent(truckNumber)}/active-trip`,
+    );
+  } catch (error) {
+    if (error instanceof ApiError && error.details?.error?.code === "RDL48010") {
+      return null;
+    }
+    throw error;
+  }
+  if (!trip?._id || !trip?.factory?._id) {
+    throw new ApiError("The server returned an unexpected active trip response.");
+  }
+  return trip;
+}

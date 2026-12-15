@@ -72,11 +72,3 @@
   }
 }
 
-.leaflet-container {
-  isolation: isolate;
-  font-family: inherit;
-}
-.map-draw.leaflet-container,
-.map-draw .leaflet-interactive {
-  cursor: crosshair;
-}

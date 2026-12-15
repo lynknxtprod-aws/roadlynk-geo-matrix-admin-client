@@ -16,6 +16,7 @@ import { getClients } from "@/features/clients";
 import { getFactories } from "../factories/factories.api.js";
 import { getDealers } from "../dealers/dealers.api.js";
 import { getTrucks } from "@/features/trucks";
+import { getActiveTripByTruckNumber } from "@/features/trips/services/tripsService.js";
 import { getDrivers } from "../drivers/drivers.api.js";
 import { createDc } from "./dcs.api.js";
 import { dcApiErrorMessage, tonnageToBags } from "./dcs.domain.js";
@@ -67,6 +68,41 @@ function SelectField({
   );
 }
 
+/** Explains what the selected truck's active trip means for this DC. */
+function ActiveTripNotice({ trip, error, prefilled, onRetry }) {
+  const warning = "border-amber-200 bg-amber-50 text-amber-800";
+  let tone = "border-border bg-secondary/40 text-muted-foreground";
+  let message =
+    "This truck has no active trip. Select the client and factory manually.";
+  if (error) {
+    tone = warning;
+    message = `Couldn't check for an active trip: ${error.message} You can still select the client and factory manually.`;
+  } else if (trip?.dcId) {
+    tone = warning;
+    message = `This truck's active trip at ${trip.factory.factoryName} already has ${trip.dcNumber || "a DC"}. A new DC won't be attached to that trip.`;
+  } else if (trip && prefilled) {
+    tone = "border-emerald-200 bg-emerald-50 text-emerald-800";
+    message = `Active trip found at ${trip.factory.factoryName}. The client and factory are filled in from it.`;
+  } else if (trip) {
+    tone = warning;
+    message = `This truck has an active trip at ${trip.factory.factoryName}, but its client couldn't be identified. Select that factory and its client manually.`;
+  }
+  return (
+    <div role="status" className={`rounded-lg border p-3 text-xs ${tone}`}>
+      {message}
+      {error && (
+        <button
+          type="button"
+          onClick={onRetry}
+          className="ml-2 font-semibold underline"
+        >
+          Try again
+        </button>
+      )}
+    </div>
+  );
+}
+
 export function DcFormPage() {
   const { companyId } = useParams();
   const navigate = useNavigate();
@@ -109,17 +145,61 @@ export function DcFormPage() {
   } = useSWR(["dc-create-drivers", companyId], ([, id]) =>
     getAllPages((page) => getDrivers(id, { page, limit: 100 }), "drivers"),
   );
+
+  // An active trip already fixes the factory (and so the client): the server
+  // rejects a DC for any other factory, so those two fields come from the trip.
+  const selectedTruck = trucks.find((item) => item._id === values.truckId);
+  const {
+    data: activeTrip,
+    error: tripError,
+    isValidating: tripLoading,
+    mutate: reloadTrip,
+  } = useSWR(
+    selectedTruck ? ["dc-create-active-trip", selectedTruck.truckNumber] : null,
+    ([, truckNumber]) => getActiveTripByTruckNumber(truckNumber),
+    {
+      revalidateOnFocus: false,
+      revalidateOnReconnect: false,
+      shouldRetryOnError: false,
+    },
+  );
+  const trip = !tripLoading && !tripError ? activeTrip : null;
+  const tripClientId = trip?.factory?.clientId;
+  const prefilled = clients.some((item) => item._id === tripClientId);
+  const clientId = prefilled ? tripClientId : values.clientId;
+  const factoryId = prefilled ? trip.factory._id : values.factoryId;
+  const awaitingTruck = !values.truckId || tripLoading;
+
+  const selectTruck = (truckId) => {
+    if (truckId === values.truckId) return;
+    setValues((current) => ({
+      ...current,
+      truckId,
+      clientId: "",
+      factoryId: "",
+      dealerId: "",
+    }));
+    setFormError("");
+  };
+  const retryTrip = () => {
+    setValues((current) => ({
+      ...current,
+      clientId: "",
+      factoryId: "",
+      dealerId: "",
+    }));
+    reloadTrip();
+  };
+
   const {
     data: factories = [],
     error: factoriesError,
     isLoading: factoriesLoading,
   } = useSWR(
-    values.clientId
-      ? ["dc-create-factories", companyId, values.clientId]
-      : null,
-    ([, id, clientId]) =>
+    clientId ? ["dc-create-factories", companyId, clientId] : null,
+    ([, id, selectedClientId]) =>
       getAllPages(
-        (page) => getFactories(id, clientId, { page, limit: 100 }),
+        (page) => getFactories(id, selectedClientId, { page, limit: 100 }),
         "factories",
       ),
   );
@@ -128,10 +208,10 @@ export function DcFormPage() {
     error: dealersError,
     isLoading: dealersLoading,
   } = useSWR(
-    values.clientId ? ["dc-create-dealers", companyId, values.clientId] : null,
-    ([, id, clientId]) =>
+    clientId ? ["dc-create-dealers", companyId, clientId] : null,
+    ([, id, selectedClientId]) =>
       getAllPages(
-        (page) => getDealers(id, clientId, { page, limit: 100 }),
+        (page) => getDealers(id, selectedClientId, { page, limit: 100 }),
         "dealers",
       ),
   );
@@ -142,22 +222,19 @@ export function DcFormPage() {
     driversError ||
     factoriesError ||
     dealersError;
-  const optionsLoading =
-    clientsLoading ||
-    trucksLoading ||
-    driversLoading ||
-    (Boolean(values.clientId) && (factoriesLoading || dealersLoading));
+  const optionsLoading = clientsLoading || trucksLoading || driversLoading;
+  const dependentLoading = tripLoading || factoriesLoading || dealersLoading;
   const submit = async (event) => {
     event.preventDefault();
-    if (busy) return;
+    if (busy || dependentLoading) return;
     setFormError("");
     const tonnage = Number(values.tonnage);
     const bags = Number(values.bags);
     if (
       !values.truckId ||
       !values.driverId ||
-      !values.clientId ||
-      !values.factoryId ||
+      !clientId ||
+      !factoryId ||
       !values.dealerId
     )
       return setFormError(
@@ -184,8 +261,8 @@ export function DcFormPage() {
       const dc = await createDc(companyId, {
         truckId: values.truckId,
         driverId: values.driverId,
-        clientId: values.clientId,
-        factoryId: values.factoryId,
+        clientId,
+        factoryId,
         dealerId: values.dealerId,
         tonnage,
         bags,
@@ -211,7 +288,8 @@ export function DcFormPage() {
             Create delivery challan
           </h1>
           <p className="mt-1 text-sm text-muted-foreground">
-            Select the dispatch references and enter the load quantities.
+            Select the truck first. If it has an active trip, the client and
+            factory are filled in for you.
           </p>
         </div>
       </div>
@@ -244,11 +322,31 @@ export function DcFormPage() {
                   after the DC is created.
                 </p>
               </div>
+              <SelectField
+                label="Truck"
+                icon={Truck}
+                value={values.truckId}
+                onChange={selectTruck}
+                options={trucks.map((item) => ({
+                  value: item._id,
+                  label: `${item.truckNumber}${item.truckProvider ? ` · ${item.truckProvider}` : ""}`,
+                }))}
+                placeholder="Select truck"
+                hint={tripLoading ? "Checking for an active trip…" : undefined}
+              />
+              {values.truckId && !tripLoading && (
+                <ActiveTripNotice
+                  trip={trip}
+                  error={tripError}
+                  prefilled={prefilled}
+                  onRetry={retryTrip}
+                />
+              )}
               <div className="grid gap-x-5 gap-y-2 sm:grid-cols-2">
                 <SelectField
                   label="Client"
                   icon={Store}
-                  value={values.clientId}
+                  value={clientId}
                   onChange={(value) =>
                     setValues((current) => ({
                       ...current,
@@ -261,21 +359,28 @@ export function DcFormPage() {
                     value: item._id,
                     label: `${item.clientName}${item.clientCode ? ` (${item.clientCode})` : ""}`,
                   }))}
-                  placeholder="Select client"
+                  placeholder={
+                    values.truckId ? "Select client" : "Select truck first"
+                  }
+                  disabled={awaitingTruck || prefilled}
+                  hint={prefilled ? "From the active trip" : undefined}
                 />
                 <SelectField
                   label="Factory"
                   icon={Factory}
-                  value={values.factoryId}
+                  value={factoryId}
                   onChange={(value) => update("factoryId", value)}
                   options={factories.map((item) => ({
                     value: item._id,
                     label: `${item.factoryName}${item.factoryCode ? ` (${item.factoryCode})` : ""}`,
                   }))}
                   placeholder={
-                    values.clientId ? "Select factory" : "Select client first"
+                    clientId ? "Select factory" : "Select client first"
                   }
-                  disabled={!values.clientId || factoriesLoading}
+                  disabled={
+                    awaitingTruck || prefilled || !clientId || factoriesLoading
+                  }
+                  hint={prefilled ? "From the active trip" : undefined}
                 />
                 <SelectField
                   label="Dealer"
@@ -287,20 +392,9 @@ export function DcFormPage() {
                     label: `${item.dealerName}${item.dealerCode ? ` (${item.dealerCode})` : ""}`,
                   }))}
                   placeholder={
-                    values.clientId ? "Select dealer" : "Select client first"
+                    clientId ? "Select dealer" : "Select client first"
                   }
-                  disabled={!values.clientId || dealersLoading}
-                />
-                <SelectField
-                  label="Truck"
-                  icon={Truck}
-                  value={values.truckId}
-                  onChange={(value) => update("truckId", value)}
-                  options={trucks.map((item) => ({
-                    value: item._id,
-                    label: `${item.truckNumber}${item.truckProvider ? ` · ${item.truckProvider}` : ""}`,
-                  }))}
-                  placeholder="Select truck"
+                  disabled={awaitingTruck || !clientId || dealersLoading}
                 />
                 <SelectField
                   label="Driver"
@@ -314,7 +408,7 @@ export function DcFormPage() {
                   placeholder="Select driver"
                 />
               </div>
-              {values.clientId &&
+              {clientId &&
                 !factoriesLoading &&
                 !dealersLoading &&
                 (!factories.length || !dealers.length) && (
@@ -402,7 +496,9 @@ export function DcFormPage() {
           <Button
             type="submit"
             loading={busy}
-            disabled={optionsLoading || Boolean(optionsError)}
+            disabled={
+              optionsLoading || dependentLoading || Boolean(optionsError)
+            }
           >
             Create DC
           </Button>

@@ -1,13 +1,6 @@
-import { useEffect } from "react";
+import { useEffect, useState } from "react";
 import useSWR from "swr";
-import {
-  MapContainer,
-  TileLayer,
-  Circle,
-  CircleMarker,
-  Popup,
-  useMap,
-} from "react-leaflet";
+import { AdvancedMarker, Circle, InfoWindow, Map, useMap } from "@vis.gl/react-google-maps";
 import { Crosshair, MapPin, Pencil, Phone, Radius, RefreshCw, UserRound } from "lucide-react";
 import { Link, useLocation, useParams } from "react-router-dom";
 
@@ -16,23 +9,15 @@ import { dealerCoordinates, formatDealerAddress } from "./dealers.domain.js";
 import { useClient } from "@/features/clients";
 import { CodeBadge } from "@/shared/components/common/CodeBadge.jsx";
 import { formatPhoneDisplay } from "@/shared/utils/formatPhone.js";
+import { GoogleMapsProvider, GOOGLE_MAPS_MAP_ID } from "@/shared/lib/maps/GoogleMapsProvider.jsx";
+import { circleCorners, fitMapToPoints } from "@/shared/lib/maps/mapGeometry.js";
 
+/** Fits the map to the dealer's zone circle. */
 function MapBounds({ point, radiusMeters }) {
   const map = useMap();
   useEffect(() => {
-    if (!point || !Number.isFinite(radiusMeters) || radiusMeters <= 0) return;
-    const latDelta = radiusMeters / 111320;
-    const lngDelta =
-      radiusMeters /
-      (111320 * Math.max(0.1, Math.cos((point.lat * Math.PI) / 180)));
-    map.fitBounds(
-      [
-        [point.lat - latDelta, point.lng - lngDelta],
-        [point.lat + latDelta, point.lng + lngDelta],
-      ],
-      { padding: [28, 28], maxZoom: 16 },
-    );
-  }, [map, point?.lat, point?.lng, radiusMeters]);
+    fitMapToPoints(map, circleCorners(point, radiusMeters), { padding: 28, maxZoom: 16 });
+  }, [map, point?.lat, point?.lng, radiusMeters]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }
 
@@ -40,7 +25,7 @@ function MapBounds({ point, radiusMeters }) {
 function DealerMapPreview({ dealer, point, zoneKm }) {
   const radiusMeters = Number(zoneKm) * 1000;
   const hasRadius = Number.isFinite(radiusMeters) && radiusMeters > 0;
-  const center = point ? [point.lat, point.lng] : [13.0827, 80.2707];
+  const [infoOpen, setInfoOpen] = useState(false);
 
   return (
     <section>
@@ -58,19 +43,39 @@ function DealerMapPreview({ dealer, point, zoneKm }) {
       </div>
 
       {point && hasRadius ? (
-        <MapContainer center={center} zoom={13} scrollWheelZoom={false} className="h-[340px] w-full rounded-[6px] border border-slate-200">
-          <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
-          <MapBounds point={point} radiusMeters={radiusMeters} />
-          <Circle center={center} radius={radiusMeters} pathOptions={{ color: "#dc2626", fillColor: "#ef4444", fillOpacity: 0.12, weight: 2 }} />
-          <CircleMarker center={center} radius={7} pathOptions={{ color: "#ffffff", weight: 2, fillColor: "#dc2626", fillOpacity: 1 }}>
-            <Popup>
-              <strong>{dealer.dealerName}</strong>
-            </Popup>
-          </CircleMarker>
-        </MapContainer>
+        <div className="overflow-hidden rounded-[6px] border border-slate-200">
+          <GoogleMapsProvider fallbackClassName="h-[340px]">
+            <Map
+              className="h-[340px] w-full"
+              mapId={GOOGLE_MAPS_MAP_ID}
+              defaultCenter={point}
+              defaultZoom={13}
+              gestureHandling="cooperative"
+              streetViewControl={false}
+              clickableIcons={false}
+              onClick={() => setInfoOpen(false)}
+            >
+              <MapBounds point={point} radiusMeters={radiusMeters} />
+              <Circle
+                center={point}
+                radius={radiusMeters}
+                strokeColor="#dc2626"
+                strokeWeight={2}
+                fillColor="#ef4444"
+                fillOpacity={0.12}
+                clickable={false}
+              />
+              <AdvancedMarker position={point} title={dealer.dealerName} onClick={() => setInfoOpen((open) => !open)}>
+                <span className="block size-3.5 rounded-full border-2 border-white bg-red-600 shadow-md" />
+              </AdvancedMarker>
+              {infoOpen && (
+                <InfoWindow position={point} pixelOffset={[0, -8]} onCloseClick={() => setInfoOpen(false)}>
+                  <strong>{dealer.dealerName}</strong>
+                </InfoWindow>
+              )}
+            </Map>
+          </GoogleMapsProvider>
+        </div>
       ) : (
         <div className="py-14 text-center">
           <span className="mx-auto grid size-12 place-items-center rounded-2xl bg-slate-100 text-slate-400">
