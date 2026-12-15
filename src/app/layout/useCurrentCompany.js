@@ -6,8 +6,10 @@ import { useScopedRecord } from "@/shared/lib/scope/scopeStore.js";
 // The API has no single-company endpoint, so an unknown company is found in the first 100.
 const ALL_COMPANIES_LIMIT = 100;
 
-// Pages that are not inside a company, even when one is selected.
-const GLOBAL_PAGES = [PATHS.companies, PATHS.companyNew, PATHS.warRoom];
+// Pages that are not inside a company, even when one is selected. The Companies list
+// and the War Room are not listed: they keep the selected company in the sidebar, so
+// you can go back to it.
+const GLOBAL_PAGES = [PATHS.companyNew];
 
 /**
  * The company the current page belongs to (the selected company, on company pages), for the

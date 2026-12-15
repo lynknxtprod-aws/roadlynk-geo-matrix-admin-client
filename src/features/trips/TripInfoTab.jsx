@@ -1,12 +1,10 @@
-import { useEffect, useState } from "react";
 import {
-  ArrowRight,
+  Activity,
   CheckCircle2,
-  ChevronDown,
-  ChevronsDownUp,
-  ChevronsUpDown,
+  Clock3,
   ExternalLink,
   FileText,
+  Gauge,
   ImageIcon,
   PackageOpen,
   Route,
@@ -16,318 +14,197 @@ import {
 import { readUnloadingRecords } from "./unloadingRecords.js";
 import { DetailRow, formatDate, formatDistance, formatDuration, formatStatus } from "./tripDetailsUi.jsx";
 
-// A live position older than this is shown as stale.
-const STALE_AFTER_MS = 10 * 60 * 1000;
-const COMPASS = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
-
-const filled = (value) => value != null && value !== "" && value !== "—";
-
-function ageLabel(ms) {
-  const minutes = Math.floor(ms / 60_000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  return hours < 48 ? `${hours}h ago` : `${Math.floor(hours / 24)}d ago`;
-}
-
-function compass(heading) {
-  const degrees = ((Number(heading) % 360) + 360) % 360;
-  return COMPASS[Math.round(degrees / 45) % 8];
-}
-
-/** Re-renders every 30 s, so "5m ago" and the stale badge stay current. */
-function useNow() {
-  const [now, setNow] = useState(() => Date.now());
-  useEffect(() => {
-    const timer = window.setInterval(() => setNow(Date.now()), 30_000);
-    return () => window.clearInterval(timer);
-  }, []);
-  return now;
-}
-
-const BADGE_TONE = {
-  green: "border-emerald-200 bg-emerald-50 text-emerald-700",
-  amber: "border-amber-200 bg-amber-50 text-amber-700",
-  red: "border-red-200 bg-red-50 text-red-700",
-  grey: "border-border bg-secondary text-muted-foreground",
-};
-
-function Badge({ tone = "grey", icon: Icon, children }) {
+function InfoCard({ label, value, detail, icon: Icon, highlight = false }) {
   return (
-    <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-xs font-semibold ${BADGE_TONE[tone]}`}>
-      {Icon && <Icon className="size-3.5" />}
-      {children}
-    </span>
-  );
-}
-
-function Metric({ label, value, detail, tone }) {
-  return (
-    <div className="bg-card p-5">
-      <p className="text-sm text-muted-foreground">{label}</p>
-      <p className={`mt-2 font-display text-2xl font-semibold tabular-nums ${tone === "red" ? "text-red-600" : ""}`}>{value ?? "—"}</p>
-      {detail && (
-        <p className={`mt-1 text-xs ${tone === "red" ? "text-red-600" : tone === "green" ? "text-emerald-600" : "text-muted-foreground"}`}>
-          {detail}
-        </p>
-      )}
+    <div
+      className={`rounded-xl border p-4 shadow-sm ${
+        highlight ? "border-accent/40 bg-accent/5 ring-1 ring-accent/20" : "border-border/70 bg-card"
+      }`}
+    >
+      <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
+        {Icon && <Icon className="size-3.5" />}
+        {label}
+      </div>
+      <p className="mt-2 break-words font-display text-lg font-semibold tabular-nums">{value ?? "—"}</p>
+      {detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}
     </div>
   );
 }
 
-/** One collapsible row of the Trip sections list. */
-function Section({ icon: Icon, title, badge, summary, open, onToggle, children }) {
+function Section({ icon: Icon, title, children, className = "" }) {
   return (
-    <section className="overflow-hidden rounded-xl border border-border/70 bg-card shadow-sm">
-      <button
-        type="button"
-        onClick={onToggle}
-        aria-expanded={open}
-        className="flex w-full items-center gap-4 px-5 py-4 text-left transition-colors hover:bg-secondary/40"
-      >
-        <span className="grid size-10 shrink-0 place-items-center rounded-lg bg-accent/10 text-accent">
-          <Icon className="size-4" />
-        </span>
-        <span className="min-w-0 flex-1">
-          <span className="flex flex-wrap items-center gap-2">
-            <span className="font-display text-sm font-semibold">{title}</span>
-            {badge}
-          </span>
-          <span className="mt-0.5 block truncate text-sm text-muted-foreground">{summary}</span>
-        </span>
-        <span className="inline-flex shrink-0 items-center gap-1 text-xs font-medium text-muted-foreground">
-          Details
-          <ChevronDown className={`size-4 transition-transform ${open ? "rotate-180" : ""}`} />
-        </span>
-      </button>
-      {open && <div className="border-t border-border/70 px-5 pb-4 pt-1">{children}</div>}
+    <section className={`rounded-xl border border-border/70 bg-card p-5 shadow-sm ${className}`}>
+      <h2 className="mb-3 flex items-center gap-2 font-display text-sm font-semibold">
+        {Icon && <Icon className="size-4 text-accent" />}
+        {title}
+      </h2>
+      {children}
     </section>
   );
 }
 
-function UnloadingList({ records }) {
-  if (!records.length) {
-    return <p className="pt-3 text-xs text-muted-foreground">No unloading recorded yet. Entries appear here as they are submitted.</p>;
-  }
+/** Each unloading the driver submitted: bags, time, where, and the proof photo. */
+function UnloadingRecords({ trip }) {
+  const records = readUnloadingRecords(trip);
+  const unloaded = records.reduce((total, record) => total + record.bagsUnloaded, 0);
+  const remaining = Number(trip.bagCount);
+  const hasRemaining = trip.bagCount != null && Number.isFinite(remaining);
+
   return (
-    <ol className="divide-y divide-border/70">
-      {records.map((record, index) => (
-        <li key={record.key} className="flex items-center gap-3 py-3">
-          <span className="grid size-6 shrink-0 place-items-center rounded-full bg-amber-500 text-[11px] font-bold text-white">{index + 1}</span>
-          <div className="min-w-0 flex-1">
-            <p className="text-sm font-semibold tabular-nums">{record.bagsUnloaded.toLocaleString("en-IN")} bags</p>
-            <p className="text-xs text-muted-foreground">{formatDate(record.at)}</p>
-            {record.position && (
-              <a
-                href={`https://www.google.com/maps/search/?api=1&query=${record.position.lat},${record.position.lng}`}
-                target="_blank"
-                rel="noreferrer"
-                className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground hover:text-accent"
-                title="Open in Google Maps"
-              >
-                {record.position.lat.toFixed(5)}, {record.position.lng.toFixed(5)}
-                <ExternalLink className="size-3" />
-              </a>
-            )}
-          </div>
-          {record.imageUrl ? (
-            <a
-              href={record.imageUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="relative block size-12 shrink-0 overflow-hidden rounded-md border border-border bg-secondary"
-              title="Open the unloading photo"
-            >
-              <ImageIcon className="absolute inset-0 m-auto size-4 text-muted-foreground" />
-              <img
-                src={record.imageUrl}
-                alt={`Unloading ${index + 1} proof`}
-                loading="lazy"
-                className="relative z-10 size-full object-cover"
-                onError={(event) => {
-                  event.currentTarget.style.display = "none";
-                }}
-              />
-            </a>
-          ) : (
-            <span className="shrink-0 text-[11px] text-muted-foreground">No photo</span>
+    <Section
+      icon={PackageOpen}
+      className="md:col-span-2 xl:col-span-3"
+      title={
+        <>
+          Unloading records
+          {records.length > 0 && (
+            <span className="rounded-full bg-secondary px-2 py-0.5 text-[11px] font-bold tabular-nums text-muted-foreground">
+              {records.length}
+            </span>
           )}
-        </li>
-      ))}
-    </ol>
+          <span className="ml-auto text-xs font-normal text-muted-foreground">
+            {unloaded.toLocaleString("en-IN")} bags unloaded
+            {hasRemaining && ` · ${remaining.toLocaleString("en-IN")} remaining`}
+          </span>
+        </>
+      }
+    >
+      {records.length === 0 ? (
+        <p className="text-xs text-muted-foreground">
+          No unloading recorded yet. Entries appear here as they are submitted.
+        </p>
+      ) : (
+        <ol className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
+          {records.map((record, index) => (
+            <li key={record.key} className="flex items-center gap-3 rounded-lg border border-border/70 p-3">
+              <span className="grid size-6 shrink-0 place-items-center rounded-full bg-amber-500 text-[11px] font-bold text-white">
+                {index + 1}
+              </span>
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold tabular-nums">{record.bagsUnloaded.toLocaleString("en-IN")} bags</p>
+                <p className="text-xs text-muted-foreground">{formatDate(record.at)}</p>
+                {record.position && (
+                  <a
+                    href={`https://www.google.com/maps/search/?api=1&query=${record.position.lat},${record.position.lng}`}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="mt-0.5 inline-flex items-center gap-1 font-mono text-[11px] text-muted-foreground hover:text-accent"
+                    title="Open in Google Maps"
+                  >
+                    {record.position.lat.toFixed(5)}, {record.position.lng.toFixed(5)}
+                    <ExternalLink className="size-3" />
+                  </a>
+                )}
+              </div>
+              {record.imageUrl ? (
+                <a
+                  href={record.imageUrl}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="relative block size-14 shrink-0 overflow-hidden rounded-md border border-border bg-secondary"
+                  title="Open the unloading photo"
+                >
+                  <ImageIcon className="absolute inset-0 m-auto size-4 text-muted-foreground" />
+                  <img
+                    src={record.imageUrl}
+                    alt={`Unloading ${index + 1} proof`}
+                    loading="lazy"
+                    className="relative z-10 size-full object-cover"
+                    onError={(event) => {
+                      event.currentTarget.style.display = "none";
+                    }}
+                  />
+                </a>
+              ) : (
+                <span className="shrink-0 text-[11px] text-muted-foreground">No photo</span>
+              )}
+            </li>
+          ))}
+        </ol>
+      )}
+    </Section>
   );
 }
 
-const CLEARANCE_TONE = { cleared: "green", threshold_exceeded: "red", pending: "amber" };
-const ROUTE_TONE = { on_route: "green", deviated: "red", off_route: "red" };
-
-/**
- * Trip info tab: a summary header, the key distances, then collapsible sections
- * (live position, trip and route, truck and driver, dealer arrival, unloading).
- */
+/** Trip info tab: key figures as cards, then the trip's details grouped in cards. */
 export function TripInfoTab({ trip, currentLocation, isLive }) {
-  const now = useNow();
   const route = trip.approvedRoute;
+  const driver = trip.driver || trip.dc?.snapshot?.driver;
   const snapshot = trip.dc?.snapshot;
-  const driver = trip.driver || snapshot?.driver;
-  const factoryName = trip.factory?.factoryName || snapshot?.factory?.factoryName;
-  const dealerName = trip.dealer?.dealerName || route?.to?.name || snapshot?.dealer?.dealerName;
-  const clientName = snapshot?.client?.clientName || trip.client?.clientName;
-
-  // Distances (same formulas as before).
   const permittedKm = Number(trip.permittedKm);
-  const hasPermitted = trip.permittedKm != null && Number.isFinite(permittedKm);
-  const tripMeters = Number(trip.distanceTravelledMeters);
-  const hasTripDistance = trip.distanceTravelledMeters != null && Number.isFinite(tripMeters);
-  const durationSeconds = trip.startedAt
-    ? ((trip.closedAt ? new Date(trip.closedAt).getTime() : now) - new Date(trip.startedAt).getTime()) / 1000
+  const hasPermittedDistance = trip.permittedKm != null && Number.isFinite(permittedKm);
+  const tripDistanceMeters = Number(trip.distanceTravelledMeters);
+  const hasTripDistance = trip.distanceTravelledMeters != null && Number.isFinite(tripDistanceMeters);
+  const tripDurationSeconds = trip.startedAt
+    ? ((trip.closedAt ? new Date(trip.closedAt) : new Date()).getTime() - new Date(trip.startedAt).getTime()) / 1000
     : null;
-  const extraMeters = hasPermitted && hasTripDistance ? Math.max(0, tripMeters - permittedKm * 2 * 1000) : null;
-  const sapKm = Number(trip.sapKm ?? route?.sapKm ?? snapshot?.distance?.sapKm);
-
-  // Live position.
-  const recordedAt = currentLocation?.recordedAt ? new Date(currentLocation.recordedAt).getTime() : null;
-  const ageMs = recordedAt && Number.isFinite(recordedAt) ? Math.max(0, now - recordedAt) : null;
-  const stale = ageMs != null && ageMs > STALE_AFTER_MS;
-
-  // Section fields.
-  const routeRows = [
-    ["Client", clientName],
-    ["Factory", factoryName],
-    ["Dealer", dealerName],
-    ["DC number", trip.dc?.dcNumber || trip.dcNumber],
-    ["Started at", trip.startedAt && formatDate(trip.startedAt)],
-    ["Closed at", trip.closedAt && formatDate(trip.closedAt)],
-    ["Closed at factory", trip.closedAtFactory?.factoryName],
-  ];
-  const driverRows = [
-    ["Truck number", trip.truck?.truckNumber],
-    ["Driver name", driver?.driverName],
-    ["Mobile number", driver?.mobileNumber],
-    ["Licence number", driver?.licenceNumber || snapshot?.driver?.licenceNumber],
-  ];
-  const countFilled = (rows) => rows.filter(([, value]) => filled(value)).length;
-
-  const records = readUnloadingRecords(trip);
-  const unloaded = records.reduce((total, record) => total + record.bagsUnloaded, 0);
-  const remaining = trip.bagCount != null && Number.isFinite(Number(trip.bagCount)) ? Number(trip.bagCount) : null;
-
-  const sections = [
-    "route",
-    "deviation",
-    "driver",
-    "dealer",
-    "unloading",
-  ].filter(Boolean);
-  const [openSections, setOpenSections] = useState(() => new Set());
-  const allOpen = sections.every((key) => openSections.has(key));
-  const toggle = (key) =>
-    setOpenSections((current) => {
-      const next = new Set(current);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
+  const extraDistanceMeters =
+    hasPermittedDistance && hasTripDistance ? Math.max(0, tripDistanceMeters - permittedKm * 2 * 1000) : null;
 
   return (
     <div className="space-y-5">
-      {/* Summary */}
-      <header className="flex flex-wrap items-center gap-x-5 gap-y-3 rounded-xl border border-border/70 bg-card px-5 py-4 shadow-sm">
-        <h2 className="font-display text-2xl font-bold tracking-tight">{trip.truck?.truckNumber || "Truck"}</h2>
-        {isLive ? (
-          <Badge tone="green">
-            <span className="size-2 animate-pulse rounded-full bg-emerald-500" />
-            In progress
-          </Badge>
-        ) : (
-          <Badge>Completed</Badge>
-        )}
-        <span className="hidden h-6 w-px bg-border sm:block" />
-        <p className="flex min-w-0 flex-wrap items-center gap-2 text-sm font-medium">
-          <span className="size-2 rounded-full bg-slate-400" />
-          {factoryName || <span className="italic text-muted-foreground">Unknown factory</span>}
-          <ArrowRight className="size-4 text-muted-foreground" />
-          {dealerName || <span className="italic text-muted-foreground">Unassigned dealer</span>}
-        </p>
-      </header>
-
-      {/* Distances and duration */}
-      <div className="grid gap-px overflow-hidden rounded-xl border border-border/70 bg-border/70 shadow-sm sm:grid-cols-2 lg:grid-cols-3">
-        <Metric label="Trip distance" value={formatDistance(trip.distanceTravelledMeters)} detail="GPS odometer" />
-        <Metric
-          label="Trip duration"
-          value={formatDuration(durationSeconds)}
-          detail={trip.closedAt ? "Completed" : "In progress"}
-          tone={trip.closedAt ? undefined : "green"}
+      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+        <InfoCard label="Client" value={snapshot?.client?.clientName || trip.client?.clientName} />
+        <InfoCard label="Factory" value={trip.factory?.factoryName || snapshot?.factory?.factoryName} />
+        <InfoCard
+          label="Dealer"
+          value={trip.dealer?.dealerName || route?.to?.name || snapshot?.dealer?.dealerName}
         />
-        <Metric label="SAP distance" value={formatDistance(sapKm * 1000)} detail="Planned route" />
-        <Metric
+        <InfoCard
+          label="SAP distance"
+          value={formatDistance(Number(trip.sapKm ?? route?.sapKm ?? snapshot?.distance?.sapKm) * 1000)}
+        />
+        <InfoCard
           label="Permitted distance"
-          value={hasPermitted ? formatDistance(permittedKm * 1000) : "—"}
-          detail="Allowed buffer"
+          value={hasPermittedDistance ? formatDistance(permittedKm * 1000) : "—"}
         />
-        <Metric
-          label="Extra distance"
-          value={formatDistance(extraMeters)}
-          detail={extraMeters == null ? "Not available yet" : extraMeters > 0 ? "Over the permitted distance" : "Within threshold"}
-          tone={extraMeters > 0 ? "red" : undefined}
+        <InfoCard label="Trip distance" value={formatDistance(trip.distanceTravelledMeters)} />
+        <InfoCard label="Extra distance" value={formatDistance(extraDistanceMeters)} icon={Activity} highlight />
+        <InfoCard
+          label="Trip duration"
+          value={formatDuration(tripDurationSeconds)}
+          detail={!trip.closedAt ? "In progress" : undefined}
+          icon={Clock3}
         />
-        <Metric
-          label="Current speed"
-          value={currentLocation ? `${Number(currentLocation.speedKmph || 0).toFixed(1)} km/h` : "—"}
-          detail={
-            !isLive
-              ? "Trip completed"
-              : !currentLocation
-                ? "Waiting for live position"
-                : stale
-                  ? `Updated ${ageLabel(ageMs)} · Stale`
-                  : `Live · ${Number(currentLocation.heading || 0).toFixed(0)}° (${compass(currentLocation.heading)})`
-          }
-          tone={isLive && currentLocation && !stale ? "green" : undefined}
-        />
+        {isLive && (
+          <InfoCard
+            label="Current speed"
+            value={currentLocation ? `${Number(currentLocation.speedKmph || 0).toFixed(1)} km/h` : "—"}
+            detail={currentLocation ? `Updated ${formatDate(currentLocation.recordedAt)}` : "Waiting for live position"}
+            icon={Gauge}
+          />
+        )}
       </div>
 
-      {/* Sections */}
-      <div className="flex justify-end">
-        <button
-          type="button"
-          onClick={() => setOpenSections(allOpen ? new Set() : new Set(sections))}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-border bg-card px-3 py-1.5 text-xs font-semibold hover:bg-secondary"
-        >
-          {allOpen ? <ChevronsDownUp className="size-4" /> : <ChevronsUpDown className="size-4" />}
-          {allOpen ? "Collapse all" : "Expand all"}
-        </button>
-      </div>
-
-      <div className="space-y-3">
-        <Section
-          icon={FileText}
-          title="Trip & route details"
-          badge={<Badge>{countFilled(routeRows)} / {routeRows.length} filled</Badge>}
-          summary={`${factoryName || "Factory unknown"} · Started ${formatDate(trip.startedAt)}`}
-          open={openSections.has("route")}
-          onToggle={() => toggle("route")}
-        >
+      <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
+        <Section icon={UserRound} title="Truck & Driver">
           <dl>
-            {routeRows.map(([label, value]) => (
-              <DetailRow key={label} label={label} value={value} />
-            ))}
+            <DetailRow label="Truck number" value={trip.truck?.truckNumber} />
+            <DetailRow label="Driver name" value={driver?.driverName} />
+            <DetailRow label="Mobile number" value={driver?.mobileNumber} />
+            <DetailRow label="Licence number" value={driver?.licenceNumber || snapshot?.driver?.licenceNumber} />
           </dl>
         </Section>
 
-        <Section
-          icon={Route}
-          title="Route deviation"
-          badge={
-            <Badge tone={ROUTE_TONE[trip.routeStatus] ?? (trip.deviationCount > 0 ? "amber" : "grey")}>
-              {formatStatus(trip.routeStatus)}
-            </Badge>
-          }
-          summary={`${trip.deviationCount ?? 0} ${trip.deviationCount === 1 ? "deviation" : "deviations"}${trip.lastDeviationAt ? ` · Last ${formatDate(trip.lastDeviationAt)}` : ""}`}
-          open={openSections.has("deviation")}
-          onToggle={() => toggle("deviation")}
-        >
+        <Section icon={FileText} title="Full Trip Details">
+          <dl>
+            <DetailRow label="DC number" value={trip.dc?.dcNumber} />
+            <DetailRow label="Started at" value={formatDate(trip.startedAt)} />
+            <DetailRow label="Closed at" value={formatDate(trip.closedAt)} />
+            <DetailRow label="Closed at factory" value={trip.closedAtFactory?.factoryName} />
+          </dl>
+        </Section>
+
+        <Section icon={CheckCircle2} title="Dealer Arrival & Bag Clearance">
+          <dl>
+            <DetailRow label="Dealer entry time" value={formatDate(trip.enteredDealerAt)} />
+            <DetailRow label="Clearance status" value={formatStatus(trip.clearanceStatus)} />
+            <DetailRow label="Bag count" value={trip.bagCount?.toLocaleString("en-IN")} />
+            <DetailRow label="Bag count submitted" value={formatDate(trip.bagCountSubmittedAt)} />
+          </dl>
+        </Section>
+
+        <Section icon={Route} title="Route deviation">
           <dl>
             <DetailRow label="Route status" value={formatStatus(trip.routeStatus)} />
             <DetailRow label="Deviation count" value={trip.deviationCount ?? 0} />
@@ -335,52 +212,7 @@ export function TripInfoTab({ trip, currentLocation, isLive }) {
           </dl>
         </Section>
 
-        <Section
-          icon={UserRound}
-          title="Truck & driver"
-          badge={<Badge>{countFilled(driverRows)} / {driverRows.length} filled</Badge>}
-          summary={`${trip.truck?.truckNumber || "Truck"} · ${driver?.driverName || "Driver unassigned"}`}
-          open={openSections.has("driver")}
-          onToggle={() => toggle("driver")}
-        >
-          <dl>
-            {driverRows.map(([label, value]) => (
-              <DetailRow key={label} label={label} value={value} />
-            ))}
-          </dl>
-        </Section>
-
-        <Section
-          icon={CheckCircle2}
-          title="Dealer arrival & bag clearance"
-          badge={<Badge tone={CLEARANCE_TONE[trip.clearanceStatus] ?? "grey"}>{formatStatus(trip.clearanceStatus)}</Badge>}
-          summary={[
-            trip.enteredDealerAt ? `Entered dealer ${formatDate(trip.enteredDealerAt)}` : "Not at the dealer yet",
-            remaining != null && `${remaining.toLocaleString("en-IN")} bags remaining`,
-          ]
-            .filter(Boolean)
-            .join(" · ")}
-          open={openSections.has("dealer")}
-          onToggle={() => toggle("dealer")}
-        >
-          <dl>
-            <DetailRow label="Dealer entry time" value={formatDate(trip.enteredDealerAt)} />
-            <DetailRow label="Clearance status" value={formatStatus(trip.clearanceStatus)} />
-            <DetailRow label="Bags remaining" value={remaining?.toLocaleString("en-IN")} />
-            <DetailRow label="Last bag count at" value={formatDate(trip.bagCountSubmittedAt)} />
-          </dl>
-        </Section>
-
-        <Section
-          icon={PackageOpen}
-          title="Unloading records"
-          badge={<Badge tone={records.length ? "amber" : "grey"}>{records.length} {records.length === 1 ? "record" : "records"}</Badge>}
-          summary={`${unloaded.toLocaleString("en-IN")} bags unloaded${remaining != null ? ` · ${remaining.toLocaleString("en-IN")} remaining` : ""}`}
-          open={openSections.has("unloading")}
-          onToggle={() => toggle("unloading")}
-        >
-          <UnloadingList records={records} />
-        </Section>
+        <UnloadingRecords trip={trip} />
       </div>
     </div>
   );

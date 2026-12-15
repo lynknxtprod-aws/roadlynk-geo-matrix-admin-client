@@ -1,18 +1,23 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { io } from "socket.io-client";
 import {
-  Activity,
-  Clock3,
+  ArrowLeft,
+  ArrowRight,
+  FileText,
   Factory,
+  Info,
   MapPin,
-  Radio,
   RefreshCw,
+  Search,
+  Store,
   Truck,
-  Wifi,
-  WifiOff,
+  X,
 } from "lucide-react";
 
+import { useDispatch, useSelector } from "react-redux";
+import { PATHS, useGo } from "@/app/navigation.jsx";
+import { setTripTab, setWarRoomCompanyId } from "@/app/store/uiSlice.js";
 import { Button } from "@/shared/components/common/Button.jsx";
 import { SearchableSelect } from "@/shared/components/common/SearchableSelect.jsx";
 import { useFlipList } from "@/shared/hooks/useFlipList.js";
@@ -29,82 +34,77 @@ import {
   splitWarRoomTrucks,
 } from "./war-room.domain.js";
 
-function TruckHeading({ truck }) {
+// Medium-dark panels and cards; each queue has one solid accent colour
+// (blue for deliveries, green for returns), red when a truck is over its limit.
+const TONES = {
+  dealer: {
+    solid: "bg-blue-500",
+    text: "text-blue-400",
+    ink: "text-blue-600",
+    stripe: "border-l-blue-500",
+    bar: "bg-blue-500",
+  },
+  factory: {
+    solid: "bg-green-500",
+    text: "text-green-400",
+    ink: "text-green-600",
+    stripe: "border-l-green-500",
+    bar: "bg-green-500",
+  },
+};
+
+function TruckHeading({ truck, tone }) {
   return (
-    <header className="grid min-w-0 grid-cols-2 items-center gap-3">
-      <div className="flex min-w-0 items-center gap-2.5">
-        <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent/10 text-accent">
-          <Truck className="size-4" />
+    <header className="flex min-w-0 flex-wrap items-center gap-x-3 gap-y-1.5">
+      <span className="grid size-8 shrink-0 place-items-center rounded-[5px] bg-slate-100 text-slate-600">
+        <Truck className="size-4" />
+      </span>
+      <p className="font-mono text-sm font-bold tracking-tight text-slate-900">{truck.truckNumber}</p>
+      <span
+        className="rounded-md bg-slate-100 px-1.5 py-0.5 font-mono text-[11px] text-slate-600 ring-1 ring-slate-200"
+        title="Delivery challan number"
+      >
+        {truck.dcNumber || "No DC"}
+      </span>
+      <div className="ml-auto flex min-w-0 items-center gap-2 text-xs">
+        <span className="truncate text-sm font-medium text-slate-800">{truck.driverName || "No driver"}</span>
+        {truck.driverMobile && <span className="font-mono text-slate-500">{truck.driverMobile}</span>}
+        <span className="text-slate-300">·</span>
+        <span className="whitespace-nowrap text-slate-500" title={`Last ping ${formatWarRoomTime(truck.locationTime)}`}>
+          {formatCompactTime(truck.locationTime)}
         </span>
-        <div className="min-w-0">
-          <p className="truncate font-display text-sm font-semibold">
-            {truck.truckNumber}
-          </p>
-          <p
-            className="truncate text-[11px] text-muted-foreground"
-            title="Delivery challan number"
-          >
-            DC: {truck.dcNumber || "—"}
-          </p>
-        </div>
-      </div>
-      <div className="min-w-0 text-right">
-        <p className="truncate text-sm font-medium">
-          {truck.driverName || "—"}
-        </p>
-        <p className="truncate text-xs text-muted-foreground">
-          {truck.driverMobile || "—"}
-        </p>
       </div>
     </header>
   );
 }
 
-function RouteScoreRow({
-  from,
-  to,
-  score,
-  fromIcon: FromIcon,
-  toIcon: ToIcon,
-  scoreLabel,
-}) {
-  // Over the limit: the row turns red and shows how far over, without a minus sign.
+function RouteScoreRow({ from, to, score, fromIcon: FromIcon, toIcon: ToIcon, scoreLabel, tone }) {
+  // Over the limit: the badge turns red and shows how far over, without a minus sign.
   const negative = score !== null && score < 0;
   const shown = score === null ? null : Math.abs(score);
+  // The distance is green in both queues, red only when over the limit.
+  const line = negative ? "bg-red-300" : "bg-green-300";
 
   return (
-    <div
-      className={`mt-3 grid grid-cols-[minmax(0,1fr)_7.5rem_minmax(0,1fr)] items-center gap-2 rounded-lg border px-2 py-2.5 sm:px-3 ${
-        negative
-          ? "border-destructive/25 bg-destructive/10"
-          : "border-emerald-500/25 bg-emerald-500/10"
-      }`}
-    >
-      <p className="flex min-w-0 items-center gap-1.5 text-xs font-medium sm:text-sm">
-        <FromIcon className="size-3.5 shrink-0 text-muted-foreground" />
-        <span className="truncate" title={from}>
-          {from}
-        </span>
+    <div className="mt-3 flex items-center gap-3 border-t border-slate-100 pt-3">
+      <p className="flex min-w-0 shrink items-center gap-1.5 text-sm text-slate-600">
+        <FromIcon className="size-4 shrink-0 text-slate-400" />
+        <span className="truncate" title={from}>{from}</span>
       </p>
-      <p
-        className={`w-full rounded-full border px-2 py-1 text-center text-xs font-bold tabular-nums sm:px-3 sm:text-sm ${
-          negative
-            ? "border-destructive/25 bg-background text-destructive"
-            : "border-emerald-500/25 bg-background text-emerald-700"
-        }`}
+      <span className={`h-px min-w-4 flex-1 ${line}`} />
+      <span
+        className={`inline-flex shrink-0 items-center gap-1 rounded-full px-3 py-1 text-xs font-bold tabular-nums text-white shadow-sm ${negative ? "bg-red-500" : "bg-green-600"}`}
         aria-label={`${scoreLabel} ${
-          shown === null
-            ? "unavailable"
-            : `${formatWarRoomNumber(shown)} kilometers${negative ? " over the limit" : ""}`
+          shown === null ? "unavailable" : `${formatWarRoomNumber(shown)} kilometers${negative ? " over the limit" : ""}`
         }`}
       >
         {shown === null ? "—" : `${formatWarRoomNumber(shown)} km`}
-      </p>
-      <p className="flex min-w-0 items-center justify-end gap-1.5 text-right text-xs font-medium sm:text-sm">
-        <span className="truncate" title={to}>
-          {to}
-        </span>
-        <ToIcon className="size-3.5 shrink-0 text-muted-foreground" />
+        <ArrowRight className="size-3.5" />
+      </span>
+      <span className={`h-px min-w-4 flex-1 ${line}`} />
+      <p className="flex min-w-0 shrink items-center justify-end gap-1.5 text-right text-sm font-semibold text-slate-900">
+        <span className="truncate" title={to}>{to}</span>
+        <ToIcon className="size-4 shrink-0 text-slate-400" />
       </p>
     </div>
   );
@@ -114,11 +114,12 @@ function formatCompactTime(value) {
   if (!value) return "—";
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return String(value);
-  return date.toLocaleString(undefined, {
-    month: "short",
+  return date.toLocaleString("en-GB", {
     day: "numeric",
-    hour: "numeric",
+    month: "short",
+    hour: "2-digit",
     minute: "2-digit",
+    hour12: false,
   });
 }
 
@@ -177,42 +178,40 @@ function truckKey(truck) {
   return id ? `${normalized.companyId || ""}:${id}` : "";
 }
 
-function QueueColumn({
-  title,
-  description,
-  icon: Icon,
-  count,
-  orderKey,
-  children,
-  empty,
-}) {
+function QueueColumn({ title, description, icon: Icon, tone, count, orderKey, children, empty }) {
   // Cards glide to their new place when the order changes (see useFlipList).
   const listRef = useFlipList(orderKey);
   return (
-    <section className="overflow-hidden rounded-xl border border-border/70 bg-card shadow-card">
-      <header className="flex items-center justify-between gap-3 border-b border-border/70 px-4 py-3 sm:px-5">
+    <section className="flex flex-col overflow-hidden rounded-[5px] bg-slate-800 shadow-lg ring-1 ring-slate-900/10">
+      <div className={`h-1 ${tone.bar}`} />
+      <header className="flex items-center justify-between gap-3 border-b border-slate-700 px-4 py-3.5 sm:px-5">
         <div className="flex min-w-0 items-center gap-3">
-          <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-accent/10 text-accent">
-            <Icon className="size-4" />
+          <span className="grid size-10 shrink-0 place-items-center rounded-[5px] bg-white/10 text-white">
+            <Icon className="size-5" />
           </span>
           <div className="min-w-0">
-            <h2 className="font-display text-base font-semibold leading-tight">{title}</h2>
-            {description && <p className="mt-0.5 truncate text-xs text-muted-foreground">{description}</p>}
+            <h2 className="flex items-center gap-2 font-display text-lg font-bold leading-tight text-white">
+              {title}
+              <span className={`grid h-6 min-w-6 place-items-center rounded-full bg-white/15 px-1.5 text-xs font-bold tabular-nums text-white`}>
+                {count}
+              </span>
+            </h2>
+            <p className="mt-0.5 truncate text-xs text-slate-400">{description}</p>
           </div>
         </div>
-        <span className="grid h-7 min-w-7 place-items-center rounded-full bg-secondary px-2 text-xs font-semibold tabular-nums">
-          {count}
-        </span>
+        <p className="hidden shrink-0 text-[11px] font-semibold uppercase tracking-[0.12em] text-slate-500 sm:block">
+          Truck / DC <span className="mx-1">·</span> Driver / Ping
+        </p>
       </header>
       {count === 0 ? (
-        <div className="flex flex-col items-center gap-2 px-6 py-10 text-center">
-          <span className="grid size-10 place-items-center rounded-full bg-secondary text-muted-foreground">
-            <Icon className="size-4" />
+        <div className="flex flex-1 flex-col items-center justify-center gap-2 px-6 py-10 text-center">
+          <span className="grid size-11 place-items-center rounded-full bg-slate-700 text-slate-400">
+            <Icon className="size-5" />
           </span>
-          <p className="max-w-xs text-sm text-muted-foreground">{empty}</p>
+          <p className="max-w-xs text-sm text-slate-400">{empty}</p>
         </div>
       ) : (
-        <div ref={listRef} className="space-y-3 p-3 sm:p-4">
+        <div ref={listRef} className="flex-1 space-y-2.5 p-3 sm:p-4">
           {children}
         </div>
       )}
@@ -220,55 +219,110 @@ function QueueColumn({
   );
 }
 
-function DealerCard({ truck }) {
+function TruckCard({ truck, tone, from, to, score, fromIcon, toIcon, scoreLabel, onOpen }) {
+  const negative = score !== null && score < 0;
+  const open = onOpen && truck.tripId ? () => onOpen(truck) : null;
   return (
-    <article className="rounded-xl border border-border/70 bg-card p-3 shadow-sm transition-colors hover:border-accent/40 sm:p-4">
-      <TruckHeading truck={truck} />
+    <article
+      role={open ? "link" : undefined}
+      tabIndex={open ? 0 : undefined}
+      aria-label={open ? `Open trip for ${truck.truckNumber}` : undefined}
+      onClick={open ?? undefined}
+      onKeyDown={
+        open
+          ? (event) => {
+              if (event.key === "Enter" || event.key === " ") {
+                event.preventDefault();
+                open();
+              }
+            }
+          : undefined
+      }
+      className={`${open ? "cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-blue-400" : ""} rounded-[5px] border border-l-4 border-slate-200 bg-white p-3 shadow-md transition-[box-shadow,transform] hover:-translate-y-px hover:shadow-lg sm:p-4 ${
+        negative ? "border-l-red-500 bg-red-50 ring-1 ring-red-300" : "border-l-green-500"
+      }`}
+    >
+      <TruckHeading truck={truck} tone={tone} />
       <RouteScoreRow
-        from={truck.factoryName}
-        to={truck.dealerName || truck.dealerId || "Dealer unavailable"}
-        score={truck.remainingKm}
-        fromIcon={Factory}
-        toIcon={MapPin}
-        scoreLabel="Distance margin"
+        from={from}
+        to={to}
+        score={score}
+        fromIcon={fromIcon}
+        toIcon={toIcon}
+        scoreLabel={scoreLabel}
+        tone={tone}
       />
-
-      <p
-        className="mt-2 flex items-center justify-end gap-1.5 border-t border-border/60 pt-2 text-[0.7rem] text-muted-foreground"
-        title={formatWarRoomTime(truck.locationTime)}
-      >
-        <Clock3 className="size-3.5" />
-        {formatCompactTime(truck.locationTime)}
-      </p>
     </article>
   );
 }
 
-function FactoryCard({ truck }) {
+function DealerCard({ truck, onOpen }) {
   return (
-    <article className="rounded-xl border border-border/70 bg-card p-3 shadow-sm transition-colors hover:border-accent/40 sm:p-4">
-      <TruckHeading truck={truck} />
-      <RouteScoreRow
-        from={truck.dealerName || truck.dealerId || "Dealer unavailable"}
-        to={truck.factoryName}
-        score={truck.factoryScoreKm}
-        fromIcon={MapPin}
-        toIcon={Factory}
-        scoreLabel="Distance left to factory"
-      />
-      <p
-        className="mt-2 flex items-center justify-end gap-1.5 border-t border-border/60 pt-2 text-[0.7rem] text-muted-foreground"
-        title={formatWarRoomTime(truck.locationTime)}
-      >
-        <Clock3 className="size-3.5" />
-        {formatCompactTime(truck.locationTime)}
-      </p>
-    </article>
+    <TruckCard
+      truck={truck}
+      onOpen={onOpen}
+      tone={TONES.dealer}
+      from={truck.factoryName}
+      to={truck.dealerName || truck.dealerId || "Dealer unavailable"}
+      score={truck.remainingKm}
+      fromIcon={Factory}
+      toIcon={MapPin}
+      scoreLabel="Distance margin"
+    />
   );
+}
+
+function FactoryCard({ truck, onOpen }) {
+  return (
+    <TruckCard
+      truck={truck}
+      onOpen={onOpen}
+      tone={TONES.factory}
+      from={truck.dealerName || truck.dealerId || "Dealer unavailable"}
+      to={truck.factoryName}
+      score={truck.factoryScoreKm}
+      fromIcon={MapPin}
+      toIcon={Factory}
+      scoreLabel="Distance left to factory"
+    />
+  );
+}
+
+function StatCard({ label, children, icon: Icon }) {
+  return (
+    <div className="flex items-center justify-between gap-3 rounded-[5px] border border-slate-200 bg-white px-5 py-4 shadow-sm">
+      <div className="min-w-0">
+        <p className="text-xs font-medium text-slate-500">{label}</p>
+        <div className="mt-1.5 flex items-baseline gap-2">{children}</div>
+      </div>
+      <span className="grid size-10 shrink-0 place-items-center rounded-[5px] bg-slate-100 text-slate-600">
+        <Icon className="size-5" />
+      </span>
+    </div>
+  );
+}
+
+function matchesSearch(truck, query) {
+  if (!query) return true;
+  return [truck.truckNumber, truck.driverName, truck.driverMobile, truck.dcNumber, truck.factoryName, truck.dealerName]
+    .filter(Boolean)
+    .some((value) => String(value).toLowerCase().includes(query));
+}
+
+/** Search; the queue's own order (least distance left first) is kept. */
+function arrange(list, query) {
+  return list.filter((truck) => matchesSearch(truck, query));
 }
 
 export function WarRoomPage() {
-  const [selectedCompanyId, setSelectedCompanyId] = useState("");
+  // The company filter is kept in the saved app state, so it stays selected
+  // when you leave the War Room and come back (or reload the page).
+  const dispatch = useDispatch();
+  const selectedCompanyId = useSelector((state) => state.ui.warRoomCompanyId) || "";
+  const setSelectedCompanyId = useCallback(
+    (companyId) => dispatch(setWarRoomCompanyId(companyId)),
+    [dispatch],
+  );
   const [companySnapshots, setCompanySnapshots] = useState({});
   const [liveEventsByCompany, setLiveEventsByCompany] = useState({});
   const [eventCounts, setEventCounts] = useState({ location: 0 });
@@ -290,6 +344,13 @@ export function WarRoomPage() {
     () => getCompanies({ params: { page: 1, limit: 100 } }),
     { revalidateOnFocus: false },
   );
+  const companiesForCheck = companiesData;
+  useEffect(() => {
+    if (!selectedCompanyId || !Array.isArray(companiesForCheck)) return;
+    if (!companiesForCheck.some((company) => companyIdOf(company) === selectedCompanyId)) {
+      setSelectedCompanyId("");
+    }
+  }, [companiesForCheck, selectedCompanyId, setSelectedCompanyId]);
   const companies = useMemo(
     () =>
       (companiesData ?? []).filter((company) =>
@@ -382,7 +443,17 @@ export function WarRoomPage() {
     liveEventsByCompany,
     selectedCompanyId,
   ]);
-  const queues = useMemo(() => splitWarRoomTrucks(trucks), [trucks]);
+  const [search, setSearch] = useState("");
+  const visibleTrucks = trucks;
+  const queues = useMemo(() => {
+    const split = splitWarRoomTrucks(visibleTrucks);
+    const query = search.trim().toLowerCase();
+    return {
+      toDealer: arrange(split.toDealer, query),
+      toFactory: arrange(split.toFactory, query),
+      all: [...split.toDealer, ...split.toFactory],
+    };
+  }, [visibleTrucks, search]);
   const desiredSubscriptionIds = useMemo(
     () =>
       selectedCompanyId
@@ -538,26 +609,59 @@ export function WarRoomPage() {
     };
   }, [mutate]);
 
-  const SocketIcon =
-    socketStatus === "Connected"
-      ? Wifi
-      : socketStatus === "Connecting"
-        ? Radio
-        : WifiOff;
+
+  const connected = socketStatus === "Connected";
+
+  // Clicking a card opens that trip: company → truck → trip are selected together.
+  const go = useGo();
+  const openTrip = (truck) => {
+    // Always land on the Trip info tab, whatever tab was open last time.
+    dispatch(setTripTab("overview"));
+    go(
+      PATHS.trip,
+      {
+        companyId: truck.companyId,
+        truckId: truck.truckIds?.[0] ?? null,
+        tripId: truck.tripId,
+      },
+      { state: { truckNumber: truck.truckNumber } },
+    );
+  };
 
   return (
-    <section className="mx-auto max-w-7xl">
-      <div className="mb-4 flex flex-wrap items-end justify-between gap-4">
-        <div>
-          <h1 className="font-display text-2xl font-semibold tracking-tight">
-            War Room
-          </h1>
-          <p className="mt-1 text-sm text-muted-foreground">
-            Live trips grouped by their next destination.
+    <section className="mx-auto max-w-[1600px]">
+      <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
+        <div className="space-y-2">
+          <h1 className="font-display text-2xl font-bold tracking-tight text-slate-900">War Room</h1>
+          <p className="inline-flex flex-wrap items-center gap-x-2 gap-y-1 rounded-full border border-slate-200 bg-white px-3 py-1 text-xs text-slate-500 shadow-sm">
+            <span className={`inline-flex items-center gap-1.5 font-semibold ${connected ? "text-green-700" : "text-slate-600"}`}>
+              <span className={`size-2 rounded-full ${connected ? "bg-green-600" : "bg-slate-400"}`} />
+              {socketStatus}
+            </span>
+            <span className="text-slate-300">·</span>
+            <span>
+              Snapshot{" "}
+              <span className="font-medium text-slate-700">
+                {data?.snapshotAt ? formatWarRoomTime(data.snapshotAt) : "live"}
+              </span>
+            </span>
+            <span className="text-slate-300">·</span>
+            <span className="tabular-nums">{eventCounts.location} location events</span>
           </p>
         </div>
-        <div className="flex w-full flex-wrap items-center gap-3 sm:w-auto">
-          <div className="min-w-0 flex-1 sm:w-64 sm:flex-none">
+        <div className="flex w-full flex-wrap items-center gap-2 lg:mt-1 lg:w-auto lg:justify-end">
+          <label className="relative min-w-0 flex-1 lg:w-64 lg:flex-none">
+            <span className="sr-only">Search trucks</span>
+            <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-slate-400" />
+            <input
+              type="search"
+              value={search}
+              onChange={(event) => setSearch(event.target.value)}
+              placeholder="Truck, driver, DC, plant…"
+              className="h-10 w-full rounded-[6px] border border-slate-300 bg-white pl-9 pr-3 text-sm outline-none placeholder:text-slate-400 focus:border-slate-500 focus:ring-2 focus:ring-slate-200"
+            />
+          </label>
+          <div className="w-full sm:w-52">
             <SearchableSelect
               name="war-room-company"
               value={selectedCompanyId}
@@ -580,42 +684,11 @@ export function WarRoomPage() {
               ]}
             />
           </div>
-          <Button
-            variant="secondary"
-            onClick={() => mutate()}
-            loading={isValidating}
-          >
+          <Button className="h-10" variant="secondary" onClick={() => mutate()} loading={isValidating}>
             <RefreshCw />
             Refresh
           </Button>
         </div>
-      </div>
-
-      <div className="mb-5 flex flex-wrap items-center gap-x-4 gap-y-2 rounded-lg border border-border/70 bg-card px-4 py-2.5 text-xs text-muted-foreground shadow-sm">
-        <span
-          className={`inline-flex items-center gap-1.5 font-semibold ${
-            socketStatus === "Connected" ? "text-emerald-700" : ""
-          }`}
-        >
-          <SocketIcon className="size-4" />
-          {socketStatus}
-        </span>
-        <span className="hidden h-4 w-px bg-border sm:block" />
-        <span className="inline-flex items-center gap-1.5">
-          <Clock3 className="size-3.5" />
-          {data?.snapshotAt
-            ? `Snapshot ${formatWarRoomTime(data.snapshotAt)}`
-            : "Live snapshot"}
-        </span>
-        <span className="hidden h-4 w-px bg-border sm:block" />
-        <span className="tabular-nums">{eventCounts.location} location events</span>
-        <span className="inline-flex items-center gap-1.5 sm:ml-auto">
-          <Activity className="size-3.5" />
-          <span className="tabular-nums">
-            {queues.toDealer.length + queues.toFactory.length}
-          </span>
-          active trips with a DC
-        </span>
       </div>
 
       {socketError && (
@@ -636,7 +709,7 @@ export function WarRoomPage() {
         </p>
       )}
       {!companiesLoading && !companiesError && companies.length === 0 ? (
-        <div className="rounded-xl border border-border/70 bg-card px-6 py-16 text-center shadow-card">
+        <div className="rounded-[5px] border border-border/70 bg-card px-6 py-16 text-center shadow-card">
           <p className="text-sm font-medium">No companies available</p>
           <p className="mt-1 text-sm text-muted-foreground">
             War Room live locations will appear after a company is added.
@@ -651,12 +724,12 @@ export function WarRoomPage() {
           {[0, 1].map((item) => (
             <div
               key={item}
-              className="h-72 animate-pulse rounded-xl bg-secondary"
+              className="h-72 animate-pulse rounded-[5px] bg-secondary"
             />
           ))}
         </div>
       ) : error ? (
-        <div className="rounded-xl border border-border/70 bg-card px-6 py-16 text-center shadow-card">
+        <div className="rounded-[5px] border border-border/70 bg-card px-6 py-16 text-center shadow-card">
           <p className="text-sm font-medium">Couldn’t load War Room trucks</p>
           <p className="mx-auto mt-1 max-w-md text-sm text-destructive">
             {error.message}
@@ -668,33 +741,55 @@ export function WarRoomPage() {
         </div>
       ) : (
         <>
-          <div className="grid items-start gap-5 lg:grid-cols-2">
+          <div className="mb-5 grid gap-3 sm:grid-cols-3">
+            <StatCard label="Active trips with DC" icon={FileText}>
+              <span className="font-display text-2xl font-bold tabular-nums text-slate-900">{queues.all.length}</span>
+              {connected && (
+                <span className="inline-flex items-center gap-1 text-xs font-semibold text-green-600">
+                  <span className="size-1.5 rounded-full bg-green-500" />
+                  Live
+                </span>
+              )}
+            </StatCard>
+            <StatCard label="Outbound · To Dealer" icon={ArrowRight}>
+              <span className={`font-display text-2xl font-bold tabular-nums text-slate-900`}>{queues.toDealer.length}</span>
+              <span className="text-xs text-slate-500">deliveries</span>
+            </StatCard>
+            <StatCard label="Inbound · To Factory" icon={ArrowLeft}>
+              <span className={`font-display text-2xl font-bold tabular-nums text-slate-900`}>{queues.toFactory.length}</span>
+              <span className="text-xs text-slate-500">returns</span>
+            </StatCard>
+          </div>
+
+          <div className="grid items-stretch gap-5 lg:grid-cols-2">
             <QueueColumn
               title="To Dealer"
-              // description="Unloading pending · smallest distance margin first"
-              icon={MapPin}
+              description="Outbound deliveries"
+              icon={Store}
+              tone={TONES.dealer}
               count={queues.toDealer.length}
               orderKey={queues.toDealer.map((truck) => truck.id).join("|")}
-              empty="No active, DC-attached trucks are ready for the dealer queue."
+              empty={search ? "No trucks match your search." : "No active, DC-attached trucks are ready for the dealer queue."}
             >
               {queues.toDealer.map((truck) => (
                 <div key={truck.id} data-flip-key={truck.id}>
-                  <DealerCard truck={truck} />
+                  <DealerCard truck={truck} onOpen={openTrip} />
                 </div>
               ))}
             </QueueColumn>
 
             <QueueColumn
               title="To Factory"
-              // description="Unloading complete · least distance left to the factory first"
+              description="Inbound returns"
               icon={Factory}
+              tone={TONES.factory}
               count={queues.toFactory.length}
               orderKey={queues.toFactory.map((truck) => truck.id).join("|")}
-              empty="No active, DC-attached trucks are waiting for factory return."
+              empty={search ? "No trucks match your search." : "No active, DC-attached trucks are waiting for factory return."}
             >
               {queues.toFactory.map((truck) => (
                 <div key={truck.id} data-flip-key={truck.id}>
-                  <FactoryCard truck={truck} />
+                  <FactoryCard truck={truck} onOpen={openTrip} />
                 </div>
               ))}
             </QueueColumn>

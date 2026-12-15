@@ -57,7 +57,11 @@ const CLIENT_PAGES = {
  * … / Clients / <client> / Factories / <factory> / Geofences. The last crumb is the current page.
  */
 function Breadcrumb({ pathname }) {
-  const { companyId, company } = useCurrentCompany();
+  const current = useCurrentCompany();
+  // The Companies list and the War Room span all companies: their breadcrumb is just
+  // Home / <page>, even though the sidebar keeps showing the selected company.
+  const companyId = pathname === PATHS.warRoom || pathname === PATHS.companies ? null : current.companyId;
+  const company = current.company;
   const scope = useScope();
   const clientPage = companyId ? CLIENT_PAGES[pathname] : null;
   const inClient = Boolean(clientPage) || pathname === PATHS.client;
