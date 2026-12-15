@@ -1,9 +1,9 @@
 import { useEffect, useRef, useState } from "react";
-import { Camera, Crosshair, MapPin, PackageOpen, X } from "lucide-react";
+import { Camera, Crosshair, PackageOpen, X } from "lucide-react";
 
 import { Button } from "@/shared/components/common/Button.jsx";
 import { useToast } from "@/shared/components/common/Toast.jsx";
-import { fromGeoJsonCoordinates, toLatLng } from "@/shared/lib/maps/mapGeometry.js";
+import { toLatLng } from "@/shared/lib/maps/mapGeometry.js";
 import { submitUnloading, uploadUnloadingPhoto } from "./services/tripsService.js";
 
 const inputClass =
@@ -11,14 +11,6 @@ const inputClass =
 
 // The server applies the record asynchronously (HTTP 202); refetch the trip after this long.
 const REFRESH_AFTER_MS = 1500;
-
-function dealerPosition(trip) {
-  return (
-    fromGeoJsonCoordinates(trip.dealer?.location?.coordinates) ??
-    fromGeoJsonCoordinates(trip.dc?.snapshot?.dealer?.location?.coordinates) ??
-    fromGeoJsonCoordinates(trip.approvedRoute?.to?.location?.coordinates)
-  );
-}
 
 /** Why an unloading can't be recorded yet (the same rules the driver app follows), or null. */
 function blockedReason(trip, remaining) {
@@ -44,7 +36,6 @@ export function UnloadingEntryTab({ trip, currentLocation, onSubmitted }) {
   const remaining = trip.bagCount != null && Number.isFinite(Number(trip.bagCount)) ? Number(trip.bagCount) : null;
   const blocked = blockedReason(trip, remaining);
   const truckPosition = toLatLng(currentLocation);
-  const dealer = dealerPosition(trip);
 
   const [bags, setBags] = useState("");
   const [photo, setPhoto] = useState(null);
@@ -227,10 +218,6 @@ export function UnloadingEntryTab({ trip, currentLocation, onSubmitted }) {
             <Button type="button" variant="secondary" disabled={!truckPosition} onClick={() => usePosition(truckPosition)}>
               <Crosshair />
               Truck's live location
-            </Button>
-            <Button type="button" variant="secondary" disabled={!dealer} onClick={() => usePosition(dealer)}>
-              <MapPin />
-              Dealer location
             </Button>
           </div>
         </div>

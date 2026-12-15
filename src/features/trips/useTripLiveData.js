@@ -228,7 +228,7 @@ function livePoint(payload) {
  *
  * `onTripLoaded(trip)` runs after each initial load (not after refreshes).
  */
-export function useTripLiveData({ companyId, tripId, truckNumberHint, onTripLoaded }) {
+export function useTripLiveData({ companyId, tripId, truckNumberHint, onTripLoaded, onTripEnded }) {
   const [trip, setTrip] = useState(null);
   const [selectedTruckNumber, setSelectedTruckNumber] = useState("");
   const [selectedTripKey, setSelectedTripKey] = useState("");
@@ -260,6 +260,14 @@ export function useTripLiveData({ companyId, tripId, truckNumberHint, onTripLoad
   const refreshRef = useRef(null);
   const onTripLoadedRef = useRef(onTripLoaded);
   onTripLoadedRef.current = onTripLoaded;
+  const onTripEndedRef = useRef(onTripEnded);
+  onTripEndedRef.current = onTripEnded;
+  // True once the trip on this page is closed: live data for the truck then
+  // belongs to its next trip and must not change this one.
+  const tripClosedRef = useRef(false);
+  const tripRef = useRef(null);
+  tripRef.current = trip;
+  tripClosedRef.current = Boolean(trip && (trip.status === "closed" || trip.closedAt));
   const currentTripKey = `${companyId}:${tripId}`;
   desiredTruckRef.current =
     selectedTripKey === currentTripKey && selectedTruckNumber
@@ -326,6 +334,14 @@ export function useTripLiveData({ companyId, tripId, truckNumberHint, onTripLoad
       });
 
       setTrip((current) => {
+        // Ended here already, but the server hasn't caught up: don't reopen it.
+        if (tripClosedRef.current && response.trip.status === "active") {
+          return {
+            ...response.trip,
+            status: "closed",
+            closedAt: response.trip.closedAt || current?.closedAt,
+          };
+        }
         if (
           response.trip.status === "active" &&
           current?.status === "active" &&
@@ -485,23 +501,52 @@ export function useTripLiveData({ companyId, tripId, truckNumberHint, onTripLoad
     };
     syncSubscriptionRef.current = syncSubscription;
 
-    const applyActiveTrip = (activeTrip, eventName) => {
+    // The trip on this page ended while it was open: mark it closed at once,
+    // tell the page, then reload it so it shows like any completed trip.
+    const endViewedTrip = (closedAt) => {
+      tripClosedRef.current = true;
+      setTrip((current) =>
+        current
+          ? { ...current, status: "closed", closedAt: current.closedAt || closedAt }
+          : current,
+      );
+      onTripEndedRef.current?.();
+      void refreshRef.current?.();
+    };
+
+    const applyActiveTrip = (activeTrip, eventName, timestamp) => {
+      const current = tripRef.current;
+      // Already closed: live data now belongs to the truck's next trip.
+      if (tripClosedRef.current) return;
+      const viewedId = current?._id ?? current?.tripId ?? tripId;
+      const otherTrip =
+        activeTrip?.activeTripId &&
+        viewedId &&
+        String(activeTrip.activeTripId) !== String(viewedId);
       if (
         eventName === "trip_closed" ||
         !activeTrip ||
-        activeTrip.status === "closed"
+        activeTrip.status === "closed" ||
+        otherTrip
       ) {
-        setTrip((current) => (current?.status === "active" ? null : current));
-        setNoActiveTrip(true);
+        if (current) {
+          endViewedTrip(
+            activeTrip?.closedAt ||
+              new Date(timestamp || Date.now()).toISOString(),
+          );
+        } else {
+          setNoActiveTrip(true);
+        }
         return;
       }
-      setTrip((current) => mergeActiveTrip(current, activeTrip));
+      setTrip((previous) => mergeActiveTrip(previous, activeTrip));
       setNoActiveTrip(false);
     };
 
     // Every live position also becomes a GPS point, so the trail, the point
     // count and click-to-select all work from one list.
     const applyLocation = (payload) => {
+      if (tripClosedRef.current) return;
       setCurrentLocation((current) => locationFromPayload(payload, current));
       if (payload?.activeTrip === null || payload?.event === "trip_closed") return;
       const point = livePoint(payload);
@@ -522,7 +567,7 @@ export function useTripLiveData({ companyId, tripId, truckNumberHint, onTripLoad
         latestSocketTimestampRef.current = timestamp;
         applyLocation(payload);
         if (Object.hasOwn(payload, "activeTrip")) {
-          applyActiveTrip(payload.activeTrip, payload.event);
+          applyActiveTrip(payload.activeTrip, payload.event, timestamp);
         }
       }
     };
@@ -536,7 +581,7 @@ export function useTripLiveData({ companyId, tripId, truckNumberHint, onTripLoad
       latestSocketTimestampRef.current = timestamp;
       applyLocation(payload);
       if (Object.hasOwn(payload, "activeTrip")) {
-        applyActiveTrip(payload.activeTrip, payload.event);
+        applyActiveTrip(payload.activeTrip, payload.event, timestamp);
       }
       setSnapshotLoading(false);
       setSocketError("");
@@ -551,9 +596,9 @@ export function useTripLiveData({ companyId, tripId, truckNumberHint, onTripLoad
       if (timestamp < latestSocketTimestampRef.current) return;
       latestSocketTimestampRef.current = timestamp;
       if (Object.hasOwn(payload, "activeTrip")) {
-        applyActiveTrip(payload.activeTrip, payload.event);
+        applyActiveTrip(payload.activeTrip, payload.event, timestamp);
       } else if (payload.event === "trip_closed") {
-        applyActiveTrip(null, payload.event);
+        applyActiveTrip(null, payload.event, timestamp);
       }
     };
 

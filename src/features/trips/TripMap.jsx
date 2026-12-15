@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
+import { PackageOpen } from "lucide-react";
 import {
   AdvancedMarker,
   Circle,
@@ -76,6 +77,66 @@ function FitTripBounds({ points, currentLocation, isActive }) {
   }, [map, currentLocation?.lat, currentLocation?.lng, isActive]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return null;
+}
+
+// Unloading points closer than this share one marker, so none hides another.
+const UNLOAD_GROUP_METERS = 30;
+
+/** Numbers every unloading (1 = first) and groups the ones at about the same spot. */
+function groupUnloadingPoints(records) {
+  const groups = [];
+  records.forEach((record, index) => {
+    if (!record.position) return;
+    const item = { ...record, number: index + 1 };
+    const near = groups.find((group) => distanceMeters(group.position, record.position) <= UNLOAD_GROUP_METERS);
+    if (near) near.items.push(item);
+    else groups.push({ key: `unload:${record.key}`, position: record.position, items: [item] });
+  });
+  return groups;
+}
+
+const groupLabel = (items) =>
+  items.length === 1
+    ? String(items[0].number)
+    : items.every((item, i) => i === 0 || item.number === items[i - 1].number + 1)
+      ? `${items[0].number}–${items.at(-1).number}`
+      : items.map((item) => item.number).join(",");
+
+function UnloadingDetails({ record, formatTime }) {
+  return (
+    <div>
+      <dl className="grid min-w-52 grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+        <dt className="text-slate-500">Bags unloaded</dt>
+        <dd className="font-semibold">{record.bagsUnloaded.toLocaleString("en-IN")}</dd>
+        <dt className="text-slate-500">Recorded at</dt>
+        <dd>{formatTime(record.at)}</dd>
+        <dt className="text-slate-500">Location</dt>
+        <dd className="font-mono">
+          {record.position.lat.toFixed(6)}, {record.position.lng.toFixed(6)}
+        </dd>
+        {record.submissionId && (
+          <>
+            <dt className="text-slate-500">Submission</dt>
+            <dd className="break-all font-mono text-[10px]">{record.submissionId}</dd>
+          </>
+        )}
+      </dl>
+      {record.imageUrl ? (
+        <a href={record.imageUrl} target="_blank" rel="noreferrer" className="mt-2 block" title="Open the unloading photo">
+          <img
+            src={record.imageUrl}
+            alt={`Unloading ${record.number} proof`}
+            className="max-h-40 w-full rounded-md border border-slate-200 object-cover"
+            onError={(event) => {
+              event.currentTarget.replaceWith(Object.assign(document.createElement("span"), { textContent: "Open photo", className: "text-xs text-blue-700 underline" }));
+            }}
+          />
+        </a>
+      ) : (
+        <p className="mt-2 text-xs text-slate-500">No photo</p>
+      )}
+    </div>
+  );
 }
 
 function RecenterTruckButton({ currentLocation }) {
@@ -170,9 +231,11 @@ export function TripMap({
       ...(from ? [from] : []),
       ...(to ? [to] : []),
       ...(hasDealerZone ? circleCorners(to, dealerZoneRadiusMeters) : []),
+      ...unloadingRecords.filter((record) => record.position).map((record) => record.position),
     ],
-    [positions, routePositions, from, to, hasDealerZone, dealerZoneRadiusMeters],
+    [positions, routePositions, from, to, hasDealerZone, dealerZoneRadiusMeters, unloadingRecords],
   );
+  const unloadingGroups = useMemo(() => groupUnloadingPoints(unloadingRecords), [unloadingRecords]);
 
   const selectNearest = (event) => {
     setOpenInfo(null);
@@ -265,60 +328,54 @@ export function TripMap({
             </AdvancedMarker>
           )}
 
-          {unloadingRecords
-            .filter((record) => record.position)
-            .map((record, index) => (
-              <AdvancedMarker
-                key={record.key}
-                position={record.position}
-                title={`Unloading ${index + 1}`}
-                zIndex={800}
-                onClick={() => toggleInfo(`unload:${record.key}`)}
-              >
-                <span className="grid size-6 place-items-center rounded-full border-2 border-white bg-amber-500 text-[11px] font-bold text-white shadow-md">
-                  {index + 1}
+          {unloadingGroups.map((group) => (
+            <AdvancedMarker
+              key={group.key}
+              position={group.position}
+              title={
+                group.items.length === 1
+                  ? `Unloading ${group.items[0].number}`
+                  : `${group.items.length} unloadings here (${groupLabel(group.items)})`
+              }
+              // Above the truck and the selected-point dot, so it is never hidden.
+              zIndex={1100}
+              onClick={() => toggleInfo(group.key)}
+            >
+              {/* A pin: the tip marks the unloading spot, the label sits above it. */}
+              <span className="flex flex-col items-center drop-shadow-md">
+                <span className="flex h-7 items-center gap-1 rounded-full border-2 border-white bg-amber-500 px-2 text-xs font-bold text-white">
+                  <PackageOpen className="size-3.5" />
+                  {groupLabel(group.items)}
                 </span>
-              </AdvancedMarker>
-            ))}
-          {unloadingRecords.map((record, index) =>
-            openInfo === `unload:${record.key}` && record.position ? (
+                <span className="-mt-px h-0 w-0 border-x-[6px] border-t-[8px] border-x-transparent border-t-amber-500" />
+              </span>
+            </AdvancedMarker>
+          ))}
+          {unloadingGroups.map((group) =>
+            openInfo === group.key ? (
               <InfoWindow
-                key={record.key}
-                position={record.position}
-                pixelOffset={[0, -14]}
-                headerContent={<strong>Unloading {index + 1}</strong>}
+                key={group.key}
+                position={group.position}
+                pixelOffset={[0, -38]}
+                headerContent={
+                  <strong>
+                    {group.items.length === 1
+                      ? `Unloading ${group.items[0].number}`
+                      : `${group.items.length} unloadings at this spot`}
+                  </strong>
+                }
                 onCloseClick={() => setOpenInfo(null)}
               >
-                <dl className="grid min-w-52 grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
-                  <dt className="text-slate-500">Bags unloaded</dt>
-                  <dd className="font-semibold">{record.bagsUnloaded.toLocaleString("en-IN")}</dd>
-                  <dt className="text-slate-500">Recorded at</dt>
-                  <dd>{formatTime(record.at)}</dd>
-                  <dt className="text-slate-500">Location</dt>
-                  <dd className="font-mono">
-                    {record.position.lat.toFixed(6)}, {record.position.lng.toFixed(6)}
-                  </dd>
-                  {record.submissionId && (
-                    <>
-                      <dt className="text-slate-500">Submission</dt>
-                      <dd className="break-all font-mono text-[10px]">{record.submissionId}</dd>
-                    </>
-                  )}
-                </dl>
-                {record.imageUrl ? (
-                  <a href={record.imageUrl} target="_blank" rel="noreferrer" className="mt-2 block" title="Open the unloading photo">
-                    <img
-                      src={record.imageUrl}
-                      alt={`Unloading ${index + 1} proof`}
-                      className="max-h-40 w-full rounded-md border border-slate-200 object-cover"
-                      onError={(event) => {
-                        event.currentTarget.replaceWith(Object.assign(document.createElement("span"), { textContent: "Open photo", className: "text-xs text-blue-700 underline" }));
-                      }}
-                    />
-                  </a>
-                ) : (
-                  <p className="mt-2 text-xs text-slate-500">No photo</p>
-                )}
+                <div className="max-h-80 space-y-3 overflow-y-auto">
+                  {group.items.map((record) => (
+                    <section key={record.key} className="border-b border-slate-200 pb-3 last:border-0 last:pb-0">
+                      {group.items.length > 1 && (
+                        <p className="mb-1 text-xs font-bold text-amber-700">Unloading {record.number}</p>
+                      )}
+                      <UnloadingDetails record={record} formatTime={formatTime} />
+                    </section>
+                  ))}
+                </div>
               </InfoWindow>
             ) : null,
           )}
@@ -377,7 +434,7 @@ export function TripMap({
         <span className="inline-flex items-center gap-2"><i className="h-0.5 w-5 bg-blue-600" />Actual GPS trail</span>
         <span className="inline-flex items-center gap-2"><i className="h-0.5 w-5 bg-green-600" />Approved route</span>
         {unloadingRecords.some((record) => record.position) && (
-          <span className="inline-flex items-center gap-2"><i className="size-2.5 rounded-full bg-amber-500" />Unloading point</span>
+          <span className="inline-flex items-center gap-2"><PackageOpen className="size-3.5 text-amber-500" />Unloading point</span>
         )}
         {isActive && (
           <span className="inline-flex items-center gap-2">

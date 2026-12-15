@@ -6,6 +6,7 @@ import useSWR from "swr";
 import {
   ArrowLeft,
   Info,
+  X,
   Pause,
   Play,
   RefreshCw,
@@ -66,6 +67,19 @@ export function TripDetailsPage() {
   // The map is built the first time its tab opens, then only hidden, so
   // switching tabs keeps it (and its zoom and trail) instead of rebuilding it.
   const [mapOpened, setMapOpened] = useState(false);
+  // Shown when the trip ends while this page is open.
+  const [tripEndedNotice, setTripEndedNotice] = useState(false);
+  // The closed-trip notice is only for a trip that ended while this page was open.
+  const [endedWhileOpen, setEndedWhileOpen] = useState(false);
+  useEffect(() => {
+    if (!tripEndedNotice) return undefined;
+    const timer = window.setTimeout(() => setTripEndedNotice(false), 8000);
+    return () => window.clearTimeout(timer);
+  }, [tripEndedNotice]);
+  useEffect(() => {
+    setTripEndedNotice(false);
+    setEndedWhileOpen(false);
+  }, [currentTripKey]);
   const [selectedPoint, setSelectedPoint] = useState(null);
   const [playing, setPlaying] = useState(false);
   const [playbackIndex, setPlaybackIndex] = useState(0);
@@ -73,8 +87,9 @@ export function TripDetailsPage() {
 
   const openInitialTab = useCallback(
     (loadedTrip) => {
+      const closed = loadedTrip.status === "closed" || Boolean(loadedTrip.closedAt);
       setActiveTab(
-        savedTab === "unloading"
+        savedTab === "unloading" && !closed
           ? "unloading"
           : savedTab === "map" ||
               (savedTab !== "overview" && loadedTrip.status === "closed")
@@ -113,6 +128,10 @@ export function TripDetailsPage() {
     tripId,
     truckNumberHint: location.state?.truckNumber,
     onTripLoaded: openInitialTab,
+    onTripEnded: () => {
+      setTripEndedNotice(true);
+      setEndedWhileOpen(true);
+    },
   });
 
   useEffect(() => {
@@ -176,6 +195,10 @@ export function TripDetailsPage() {
       ? orderedGpsPoints[playbackIndex]
       : null);
   const backTruckId = truckId || trip?.truck?._id;
+  const showingUnloading = activeTab === "unloading";
+  useEffect(() => {
+    if (isClosed && showingUnloading) setActiveTab("overview");
+  }, [isClosed, showingUnloading]);
 
   return (
     <section className="mx-auto max-w-[1440px] space-y-5">
@@ -203,10 +226,10 @@ export function TripDetailsPage() {
                 </p> */}
             </div>
             <span
-              className={`inline-flex items-center gap-2 rounded-full px-3 py-1.5 text-xs font-semibold ${isClosed ? "bg-secondary text-muted-foreground" : "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 dark:bg-emerald-950/50 dark:text-emerald-300"}`}
+              className={`inline-flex items-center gap-1.5 text-sm font-medium ${isClosed ? "text-muted-foreground" : "text-emerald-600"}`}
             >
               {!isClosed && (
-                <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />
+                <span className="size-2 rounded-full bg-emerald-500" />
               )}
               {isClosed ? "Completed trip" : "Active trip"}
             </span>
@@ -263,7 +286,7 @@ export function TripDetailsPage() {
         </div>
       ) : trip ? (
         <>
-          {trip.closedAt && (
+          {endedWhileOpen && trip.closedAt && (
             <div
               role="status"
               className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
@@ -305,12 +328,14 @@ export function TripDetailsPage() {
               >
                 Map & Replay
               </TabButton>
-              <TabButton
-                active={activeTab === "unloading"}
-                onClick={() => openTab("unloading")}
-              >
-                Unloading
-              </TabButton>
+              {!isClosed && (
+                <TabButton
+                  active={activeTab === "unloading"}
+                  onClick={() => openTab("unloading")}
+                >
+                  Unloading
+                </TabButton>
+              )}
             </nav>
           </div>
 
@@ -323,7 +348,7 @@ export function TripDetailsPage() {
             />
           )}
 
-          {activeTab === "unloading" && (
+          {activeTab === "unloading" && !isClosed && (
             <UnloadingEntryTab
               key={currentTripKey}
               trip={trip}
@@ -597,6 +622,28 @@ export function TripDetailsPage() {
           </aside>
         </div>
       ) : null}
+      {tripEndedNotice && (
+        <div
+          role="status"
+          className="fixed bottom-5 right-5 z-[2200] flex w-[min(24rem,calc(100vw-2.5rem))] items-start gap-3 rounded-lg bg-slate-900 px-4 py-3 text-sm text-white shadow-xl"
+        >
+          <Info className="mt-0.5 size-4 shrink-0 text-amber-300" />
+          <div className="min-w-0 flex-1">
+            <p className="font-semibold">This trip has ended</p>
+            <p className="mt-0.5 text-xs text-slate-300">
+              {trip?.truck?.truckNumber || "The truck"} finished this trip. It is now shown as a completed trip.
+            </p>
+          </div>
+          <button
+            type="button"
+            aria-label="Dismiss"
+            className="-mr-1 rounded p-1 text-slate-400 hover:bg-white/10 hover:text-white"
+            onClick={() => setTripEndedNotice(false)}
+          >
+            <X className="size-4" />
+          </button>
+        </div>
+      )}
     </section>
   );
 }

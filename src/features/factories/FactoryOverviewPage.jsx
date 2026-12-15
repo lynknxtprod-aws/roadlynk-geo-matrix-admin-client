@@ -51,9 +51,9 @@ const styleOf = (zoneType) => ({
 function ZoneMapPreview({ zones, factoryPoint }) {
   return (
     <div className="overflow-hidden rounded-[6px] border border-slate-200">
-      <GoogleMapsProvider fallbackClassName="h-[280px]">
+      <GoogleMapsProvider fallbackClassName="h-[max(360px,calc(100dvh-21rem))]">
         <Map
-          className="h-[280px] w-full"
+          className="h-[max(360px,calc(100dvh-21rem))] w-full"
           mapId={GOOGLE_MAPS_MAP_ID}
           defaultCenter={factoryPoint ?? { lat: 13.0827, lng: 80.2707 }}
           defaultZoom={factoryPoint ? 16 : 6}
@@ -106,7 +106,7 @@ export function FactoryOverviewPage() {
 
   if (isLoading) {
     return (
-      <div className="mx-auto max-w-6xl space-y-5" aria-busy="true">
+      <div className="space-y-5" aria-busy="true">
         <div className="h-16 animate-pulse rounded-[6px] bg-slate-100" />
         <div className="h-80 animate-pulse rounded-[6px] bg-slate-100" />
       </div>
@@ -137,7 +137,7 @@ export function FactoryOverviewPage() {
   const address = formatFactoryAddress(factory.address);
 
   return (
-    <div className="mx-auto max-w-6xl space-y-8">
+    <div className="space-y-6">
       {/* Details */}
       <header className="flex flex-wrap items-start justify-between gap-4">
         <div className="min-w-0 space-y-2">
@@ -189,7 +189,7 @@ export function FactoryOverviewPage() {
             <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">Draw the factory zones and the weighbridge zone on the map.</p>
           </div>
         ) : (
-          <div className="grid gap-5 pt-4 lg:grid-cols-[minmax(0,1.3fr)_minmax(16rem,0.7fr)]">
+          <div className="grid gap-5 pt-4 lg:grid-cols-[minmax(0,1fr)_20rem]">
             <ZoneMapPreview zones={zones} factoryPoint={point} />
             <ul className="divide-y divide-slate-100 self-start">
               {zones.map(({ zoneType, shape }, index) => {

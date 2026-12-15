@@ -1,6 +1,5 @@
 import { useEffect, useState } from "react";
 import {
-  AlertTriangle,
   ArrowRight,
   CheckCircle2,
   ChevronDown,
@@ -9,7 +8,6 @@ import {
   ExternalLink,
   FileText,
   ImageIcon,
-  Navigation,
   PackageOpen,
   Route,
   UserRound,
@@ -215,7 +213,6 @@ export function TripInfoTab({ trip, currentLocation, isLive }) {
   const remaining = trip.bagCount != null && Number.isFinite(Number(trip.bagCount)) ? Number(trip.bagCount) : null;
 
   const sections = [
-    isLive && "live",
     "route",
     "deviation",
     "driver",
@@ -275,14 +272,24 @@ export function TripInfoTab({ trip, currentLocation, isLive }) {
           detail={extraMeters == null ? "Not available yet" : extraMeters > 0 ? "Over the permitted distance" : "Within threshold"}
           tone={extraMeters > 0 ? "red" : undefined}
         />
-        <div className="hidden bg-card sm:block" aria-hidden="true" />
+        <Metric
+          label="Current speed"
+          value={currentLocation ? `${Number(currentLocation.speedKmph || 0).toFixed(1)} km/h` : "—"}
+          detail={
+            !isLive
+              ? "Trip completed"
+              : !currentLocation
+                ? "Waiting for live position"
+                : stale
+                  ? `Updated ${ageLabel(ageMs)} · Stale`
+                  : `Live · ${Number(currentLocation.heading || 0).toFixed(0)}° (${compass(currentLocation.heading)})`
+          }
+          tone={isLive && currentLocation && !stale ? "green" : undefined}
+        />
       </div>
 
       {/* Sections */}
-      <div className="flex flex-wrap items-center justify-between gap-3">
-        <p className="text-xs font-semibold uppercase tracking-[0.15em] text-muted-foreground">
-          Trip sections <span className="font-normal normal-case tracking-normal">· Click any row to see its details</span>
-        </p>
+      <div className="flex justify-end">
         <button
           type="button"
           onClick={() => setOpenSections(allOpen ? new Set() : new Set(sections))}
@@ -294,46 +301,6 @@ export function TripInfoTab({ trip, currentLocation, isLive }) {
       </div>
 
       <div className="space-y-3">
-        {isLive && (
-          <Section
-            icon={Navigation}
-            title="Live position & telemetry"
-            badge={
-              !currentLocation ? (
-                <Badge>Waiting</Badge>
-              ) : stale ? (
-                <Badge tone="amber" icon={AlertTriangle}>
-                  {ageLabel(ageMs)} · Stale
-                </Badge>
-              ) : (
-                <Badge tone="green">Live</Badge>
-              )
-            }
-            summary={
-              currentLocation
-                ? `${Number(currentLocation.speedKmph || 0).toFixed(1)} km/h · ${Number(currentLocation.heading || 0).toFixed(0)}° (${compass(currentLocation.heading)}) · Updated ${formatDate(currentLocation.recordedAt)}`
-                : "Waiting for the truck's live position…"
-            }
-            open={openSections.has("live")}
-            onToggle={() => toggle("live")}
-          >
-            {currentLocation ? (
-              <dl>
-                <DetailRow label="Recorded at" value={formatDate(currentLocation.recordedAt)} />
-                <DetailRow label="Received at" value={formatDate(currentLocation.receivedAt)} />
-                <DetailRow label="Speed" value={`${Number(currentLocation.speedKmph || 0).toFixed(1)} km/h`} />
-                <DetailRow label="Heading" value={`${Number(currentLocation.heading || 0).toFixed(0)}° (${compass(currentLocation.heading)})`} />
-                <DetailRow
-                  label="Coordinates"
-                  value={`${Number(currentLocation.lat).toFixed(6)}, ${Number(currentLocation.lng).toFixed(6)}`}
-                />
-              </dl>
-            ) : (
-              <p className="pt-3 text-xs text-muted-foreground">No live position received yet.</p>
-            )}
-          </Section>
-        )}
-
         <Section
           icon={FileText}
           title="Trip & route details"
