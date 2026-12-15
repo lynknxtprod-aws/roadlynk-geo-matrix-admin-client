@@ -1,19 +1,23 @@
-import { useMatch } from "react-router-dom";
+import { useLocation } from "react-router-dom";
 import { getCompanies } from "@/features/companies";
+import { PATHS, useScope } from "@/app/navigation.jsx";
 import { useScopedRecord } from "@/shared/lib/scope/scopeStore.js";
 
 // The API has no single-company endpoint, so an unknown company is found in the first 100.
 const ALL_COMPANIES_LIMIT = 100;
 
+// Pages that are not inside a company, even when one is selected.
+const GLOBAL_PAGES = [PATHS.companies, PATHS.companyNew, PATHS.warRoom];
+
 /**
- * The company the current route belongs to (/companies/:companyId/...), for the sidebar card and
- * the breadcrumb. Read from the scope store (filled by the companies list or an earlier visit);
- * the companies list is fetched only when this tab hasn't seen the company yet.
+ * The company the current page belongs to (the selected company, on company pages), for the
+ * sidebar card and the breadcrumb. Read from the records cache (filled by the companies list or
+ * an earlier visit); the companies list is fetched only when the company isn't known yet.
  */
 export function useCurrentCompany() {
-  const match = useMatch("/companies/:companyId/*");
-  const rawId = match?.params.companyId;
-  const companyId = rawId && rawId !== "new" ? rawId : null;
+  const { pathname } = useLocation();
+  const scope = useScope();
+  const companyId = GLOBAL_PAGES.includes(pathname) ? null : scope.companyId;
 
   const { data, isLoading } = useScopedRecord("companies", companyId, companyId ? ["company", companyId] : null, async () => {
     const companies = await getCompanies({ params: { page: 1, limit: ALL_COMPANIES_LIMIT } });

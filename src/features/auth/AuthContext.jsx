@@ -2,11 +2,12 @@ import {
   createContext,
   useCallback,
   useContext,
+  useEffect,
   useMemo,
   useSyncExternalStore,
 } from "react";
 import { tokenStorage } from "@/shared/storage/tokenStorage.js";
-import { clearScope } from "@/shared/lib/scope/scopeStore.js";
+import { clearSessionData } from "@/app/store/index.js";
 import { loginAdmin, logoutAdmin } from "./auth.api.js";
 
 const AuthContext = createContext(null);
@@ -18,7 +19,7 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (credentials) => {
     const tokens = await loginAdmin(credentials);
-    clearScope();
+    await clearSessionData();
     tokenStorage.setTokens(tokens);
   }, []);
 
@@ -29,9 +30,14 @@ export function AuthProvider({ children }) {
       // Clear the local session even if the server call fails.
     } finally {
       tokenStorage.clear();
-      clearScope();
     }
   }, []);
+
+  // Signed out by any route (Log out, an expired session, another tab): forget all
+  // stored selections and records so the next admin starts fresh.
+  useEffect(() => {
+    if (!isAuthenticated) void clearSessionData();
+  }, [isAuthenticated]);
 
   const value = useMemo(
     () => ({ isAuthenticated, login, logout }),

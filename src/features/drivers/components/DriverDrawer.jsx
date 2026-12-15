@@ -1,5 +1,5 @@
 import { useEffect, useRef } from "react";
-import { useParams } from "react-router-dom";
+import { useScope } from "@/app/navigation.jsx";
 import { useSWRConfig } from "swr";
 import { IdCard, KeyRound, LoaderCircle, Mail, Phone, UserRound } from "lucide-react";
 import { useToast } from "@/shared/components/common/Toast.jsx";
@@ -17,7 +17,7 @@ function Field(props) {
 
 /** Slide-over form for registering a driver under the current company. */
 export function DriverDrawer({ open, onClose }) {
-  const { companyId } = useParams();
+  const { companyId } = useScope();
   const toast = useToast();
   const { mutate } = useSWRConfig();
   // Until the admin types their own password, it mirrors the mobile number.

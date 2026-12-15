@@ -1,5 +1,6 @@
 import { Suspense } from "react";
-import { NavLink, Outlet, useParams } from "react-router-dom";
+import { NavLink, Outlet } from "react-router-dom";
+import { useScope } from "@/app/navigation.jsx";
 import { Factory, LoaderCircle, Route, Mail, MapPin, Phone, Radius, RefreshCw, Store, UserRound } from "lucide-react";
 import { formatPhoneDisplay } from "@/shared/utils/formatPhone.js";
 import { useClient } from "../../hooks/useClientDetails.js";
@@ -33,7 +34,7 @@ function Tab({ to, icon: Icon, label }) {
 
 /** Client page: the client's details on top, Factories, Dealers and Lanes as tabs below. */
 export function ClientDetailLayout() {
-  const { companyId, clientId } = useParams();
+  const { companyId, clientId } = useScope();
   const { data: client, error, isLoading, mutate } = useClient(companyId, clientId);
 
   if (error && !client) {

@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR from "swr";
 import { ArrowDownZA, ArrowUpAZ, ArrowUpDown, LayoutGrid, List, Plus, RefreshCw, RotateCcw, SearchX } from "lucide-react";
-import { Link } from "react-router-dom";
+import { ScopedLink } from "@/app/navigation.jsx";
 import { CodeBadge } from "./CodeBadge.jsx";
 import { EmptyState, ListSkeleton, listButton } from "./ListStates.jsx";
 import { Pagination, ROWS_PER_PAGE_OPTIONS } from "./Pagination.jsx";
@@ -35,7 +35,7 @@ function ViewButton({ active, onClick, label, children }) {
 
 /** Icon tile, name (linked when `href` is given) and code: the first column / card heading. */
 function Primary({ item, primary, icon: Icon }) {
-  const { title, code, href, state, subtitle } = primary(item);
+  const { title, code, href, state, scope, subtitle } = primary(item);
   return (
     <div className="flex min-w-0 items-center gap-3">
       <span className="grid size-9 shrink-0 place-items-center rounded-[6px] bg-slate-100 text-slate-600 transition-colors group-hover:bg-red-50 group-hover:text-red-600">
@@ -44,9 +44,9 @@ function Primary({ item, primary, icon: Icon }) {
       <div className="min-w-0">
         <div className="flex flex-wrap items-center gap-2">
           {href ? (
-            <Link to={href} state={state} className="truncate text-[14px] font-bold text-slate-900 hover:text-red-600">
+            <ScopedLink to={href} state={state} scope={scope} className="truncate text-[14px] font-bold text-slate-900 hover:text-red-600">
               {title}
-            </Link>
+            </ScopedLink>
           ) : (
             <span className="truncate text-[14px] font-bold text-slate-900">{title}</span>
           )}
@@ -64,7 +64,8 @@ function Primary({ item, primary, icon: Icon }) {
  *
  * - `swrKey(page, limit)` builds the cache key; `fetchPage(page, limit)` returns `{ [itemsKey]: [], pagination }`.
  * - Search filters the loaded page on `searchFields` (names or `item => value`); the backend paginates.
- * - `primary(item)` → `{ title, code?, href?, state?, subtitle? }` is the name column and card heading.
+ * - `primary(item)` → `{ title, code?, href?, state?, scope?, subtitle? }` is the name column and card heading;
+ *   following `href` selects the ids in `scope` first (see app/navigation.jsx).
  * - `columns` → `[{ header, render(item) }]` fill the other table cells and the card's details.
  * - `action(item)` renders the row's button (View, Edit…); `onOpen(item)` does the same thing and runs
  *   when the row or card itself is clicked (or focused and Enter pressed).

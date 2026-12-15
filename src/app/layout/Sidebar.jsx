@@ -13,27 +13,30 @@ import {
   X,
 } from "lucide-react";
 import { useAuth } from "@/features/auth/AuthContext.jsx";
+import { PATHS } from "@/app/navigation.jsx";
 import { CurrentCompanyCard } from "./CurrentCompanyCard.jsx";
 import { useCurrentCompany } from "./useCurrentCompany.js";
 
 const PRIMARY_ITEMS = [
-  { to: "/companies", label: "Companies", icon: Building2, matches: (path) => path === "/companies" || path.startsWith("/companies/") },
+  { to: PATHS.companies, label: "Companies", icon: Building2, matches: (path) => path === PATHS.companies || path.startsWith(`${PATHS.companies}/`) },
   { to: "/war-room", label: "War Room", icon: Activity, live: true, matches: (path) => path === "/war-room" },
 ];
 
-/** Links for one company, grouped by kind of work. `paths` are the sections each link covers. */
-function companyGroups(companyId) {
-  const base = `/companies/${encodeURIComponent(companyId)}`;
-  const link = (section, label, icon, paths = [section]) => ({
-    to: `${base}/${section}`,
-    label,
-    icon,
-    matches: (path) => paths.some((item) => path === `${base}/${item}` || path.startsWith(`${base}/${item}/`)),
-  });
+const within = (path, prefixes) => prefixes.some((prefix) => path === prefix || path.startsWith(`${prefix}/`));
+
+/** Links for the selected company, grouped by kind of work. `prefixes` are the pages each link covers. */
+function companyGroups() {
+  const link = (to, label, icon, prefixes) => ({ to, label, icon, matches: (path) => within(path, prefixes) });
   return [
-    { label: "Setup", items: [link("clients", "Clients", Handshake)] },
-    { label: "Fleet", items: [link("trucks", "Trucks", Truck, ["trucks", "trips"]), link("drivers", "Drivers", IdCard)] },
-    { label: "Operations", items: [link("dc", "Delivery challans", FileText)] },
+    { label: "Setup", items: [link(PATHS.clients, "Clients", Handshake, [PATHS.clients, PATHS.client, PATHS.companyEdit])] },
+    {
+      label: "Fleet",
+      items: [
+        link(PATHS.trucks, "Trucks", Truck, [PATHS.trucks, "/truck", PATHS.trip]),
+        link(PATHS.drivers, "Drivers", IdCard, [PATHS.drivers]),
+      ],
+    },
+    { label: "Operations", items: [link(PATHS.dcs, "Delivery challans", FileText, [PATHS.dcs])] },
   ];
 }
 
@@ -103,7 +106,7 @@ function SidebarBody({ expanded, mobile = false, onClose, onToggleCollapsed }) {
   const { pathname } = useLocation();
   const { logout } = useAuth();
   const current = useCurrentCompany();
-  const groups = current.companyId ? companyGroups(current.companyId) : [];
+  const groups = current.companyId ? companyGroups() : [];
 
   return (
     <div className="relative flex h-full select-none flex-col justify-between overflow-hidden bg-gradient-to-b from-slate-900 via-[#161E31] to-[#090E1A] text-white shadow-xl">
@@ -112,7 +115,7 @@ function SidebarBody({ expanded, mobile = false, onClose, onToggleCollapsed }) {
       <div className="relative z-10 flex min-h-0 flex-1 flex-col">
         {/* Brand */}
         <div className={`flex h-16 shrink-0 items-center border-b border-white/10 ${expanded ? "justify-between px-4" : "justify-center px-2"}`}>
-          <NavLink to="/companies" onClick={onClose} className="flex min-w-0 items-center gap-3">
+          <NavLink to={PATHS.companies} onClick={onClose} className="flex min-w-0 items-center gap-3">
             <span className="grid size-9 shrink-0 place-items-center rounded-[10px] bg-white p-1 shadow-sm">
               <img src="/roadlynk-logo.png" alt="RoadLynk" className="size-full object-contain" />
             </span>
@@ -146,7 +149,7 @@ function SidebarBody({ expanded, mobile = false, onClose, onToggleCollapsed }) {
               <CurrentCompanyCard company={current.company} isLoading={current.isLoading} expanded={expanded} />
               {expanded && (
                 <NavLink
-                  to="/companies"
+                  to={PATHS.companies}
                   onClick={onClose}
                   className="mt-2 flex items-center gap-1.5 px-1 text-xs font-medium text-slate-400 transition-colors hover:text-white"
                 >

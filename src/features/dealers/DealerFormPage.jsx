@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { LocateFixed } from "lucide-react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { PATHS, useScope } from "@/app/navigation.jsx";
 
 import { createDealer, getDealer, updateDealer } from "./dealers.api.js";
 import {
@@ -48,7 +49,7 @@ function FormSkeleton() {
 }
 
 export function DealerFormPage({ editing = false }) {
-  const { companyId, clientId, dealerId } = useParams();
+  const { companyId, clientId, dealerId } = useScope();
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
@@ -56,7 +57,7 @@ export function DealerFormPage({ editing = false }) {
   const formRef = useRef(null);
   const initializedDealerId = useRef(null);
 
-  const basePath = `/companies/${encodeURIComponent(companyId)}/clients/${encodeURIComponent(clientId)}/dealers`;
+  const basePath = PATHS.clientDealers;
   const clientNameFromState = location.state?.clientName;
 
   const { data: dealer, error: loadError, isLoading, mutate: mutateDealer } = useSWR(
@@ -150,7 +151,7 @@ export function DealerFormPage({ editing = false }) {
       if (editing) await mutateDealer(saved, { revalidate: false });
 
       toast.success(editing ? "Dealer updated" : "Dealer created");
-      navigate(editing ? `${basePath}/${encodeURIComponent(dealerId)}` : basePath, { state: { clientName } });
+      navigate(editing ? PATHS.dealer : basePath, { state: { clientName } });
     } catch (error) {
       const normalized = error instanceof ApiError ? error : new ApiError(error?.message || "Unable to save dealer.");
       const mapped = dealerApiErrors(normalized);
@@ -257,7 +258,7 @@ export function DealerFormPage({ editing = false }) {
         {formError && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm text-destructive">{formError}</div>}
 
         <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-5">
-          <Button type="button" variant="secondary" onClick={() => navigate(editing ? `${basePath}/${encodeURIComponent(dealerId)}` : basePath, { state: { clientName } })}>Cancel</Button>
+          <Button type="button" variant="secondary" onClick={() => navigate(editing ? PATHS.dealer : basePath, { state: { clientName } })}>Cancel</Button>
           <Button type="submit" loading={busy}>{editing ? "Save changes" : "Create dealer"}</Button>
         </div>
       </div>

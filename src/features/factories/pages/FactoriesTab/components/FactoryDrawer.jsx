@@ -1,4 +1,4 @@
-import { useParams } from "react-router-dom";
+import { useScope } from "@/app/navigation.jsx";
 import { useSWRConfig } from "swr";
 import { Factory, Hash, LoaderCircle } from "lucide-react";
 import { useToast } from "@/shared/components/common/Toast.jsx";
@@ -13,7 +13,7 @@ const Field = (props) => <FormField idPrefix="factory" {...props} />;
 
 /** Slide-over form for adding a factory to the current client. */
 export function FactoryDrawer({ open, onClose }) {
-  const { companyId, clientId } = useParams();
+  const { companyId, clientId } = useScope();
   const toast = useToast();
   const { mutate } = useSWRConfig();
 

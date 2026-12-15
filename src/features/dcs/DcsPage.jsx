@@ -1,7 +1,7 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { Eye, FileText } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { PATHS, ScopedLink, useGo, useScope } from "@/app/navigation.jsx";
 import { getClients } from "@/features/clients";
 import { DataList } from "@/shared/components/common/DataList.jsx";
 import { listButton } from "@/shared/components/common/ListStates.jsx";
@@ -60,13 +60,12 @@ async function getAllClients(companyId) {
 }
 
 export function DcsPage() {
-  const { companyId } = useParams();
-  const navigate = useNavigate();
+  const { companyId } = useScope();
+  const go = useGo();
   const [clientId, setClientId] = useState("");
   const [total, setTotal] = useState();
   const { data: clients = [] } = useSWR(["dc-client-filter", companyId], () => getAllClients(companyId));
-  const base = `/companies/${encodeURIComponent(companyId)}/dc`;
-  const dcPath = (dc) => `${base}/${encodeURIComponent(dc._id)}`;
+  const scopeOf = (dc) => ({ dcId: dc._id });
 
   return (
     <section className="mx-auto max-w-7xl">
@@ -80,7 +79,7 @@ export function DcsPage() {
         noun={NOUN}
         icon={FileText}
         emptyDescription="Create a DC before dispatching a truck."
-        onAdd={() => navigate(`${base}/new`)}
+        onAdd={() => go(PATHS.dcNew)}
         addLabel="Create DC"
         onTotal={setTotal}
         resetKey={clientId}
@@ -95,14 +94,14 @@ export function DcsPage() {
             />
           </div>
         }
-        primary={(dc) => ({ title: dc.dcNumber, href: dcPath(dc), subtitle: dc.client?.clientName })}
+        primary={(dc) => ({ title: dc.dcNumber, href: PATHS.dc, scope: scopeOf(dc), subtitle: dc.client?.clientName })}
         columns={COLUMNS}
-        onOpen={(dc) => navigate(dcPath(dc))}
+        onOpen={(dc) => go(PATHS.dc, scopeOf(dc))}
         action={(dc) => (
-          <Link to={dcPath(dc)} className={listButton.view} aria-label={`View ${dc.dcNumber}`}>
+          <ScopedLink to={PATHS.dc} scope={scopeOf(dc)} className={listButton.view} aria-label={`View ${dc.dcNumber}`}>
             <Eye className="size-3.5" />
             View
-          </Link>
+          </ScopedLink>
         )}
       />
     </section>

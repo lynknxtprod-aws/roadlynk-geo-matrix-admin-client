@@ -1,6 +1,7 @@
 import useSWR from "swr";
 import { Clock3, Crosshair, MapPin, Pencil, RefreshCw, Route } from "lucide-react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { PATHS, useScope } from "@/app/navigation.jsx";
 import { getLane } from "./lanes.api.js";
 import { endpointCoordinates, formatDistanceKm, formatDuration, formatSapKm, laneRoutePoints } from "./lanes.domain.js";
 import { LaneRouteMap } from "./components/LaneRouteMap.jsx";
@@ -22,10 +23,10 @@ function Stat({ icon: Icon, label, children }) {
 
 /** One lane: its distances, then the saved route on the map. Navigation back is in the breadcrumb. */
 export function LaneOverviewPage() {
-  const { companyId, clientId, laneId } = useParams();
+  const { companyId, laneId } = useScope();
   const location = useLocation();
   const clientName = location.state?.clientName;
-  const basePath = `/companies/${encodeURIComponent(companyId)}/clients/${encodeURIComponent(clientId)}/lanes`;
+  const basePath = PATHS.clientLanes;
   const { data: lane, error, isLoading, mutate } = useSWR(["lane", companyId, laneId], ([, company, id]) => getLane(company, id));
 
   if (isLoading) {
@@ -74,7 +75,7 @@ export function LaneOverviewPage() {
             {route.option ? ` · Route option ${route.option} of ${route.optionsCount || route.option}` : ""}
           </p>
         </div>
-        <Link to={`${basePath}/${encodeURIComponent(laneId)}/edit`} state={{ clientName }} className={secondaryButton}>
+        <Link to={PATHS.laneEdit} state={{ clientName }} className={secondaryButton}>
           <Pencil className="size-4" />
           Edit
         </Link>

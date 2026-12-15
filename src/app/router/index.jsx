@@ -1,8 +1,9 @@
 import { lazy, Suspense } from "react";
-import { Navigate, Outlet, Route, Routes, useLocation, useParams } from "react-router-dom";
+import { Navigate, Outlet, Route, Routes, useLocation } from "react-router-dom";
 import { LoaderCircle } from "lucide-react";
 
 import { AppShell } from "@/app/layout/AppShell.jsx";
+import { PATHS as P, RequireScope } from "@/app/navigation.jsx";
 import { ProtectedRoute } from "./ProtectedRoute.jsx";
 import { PublicRoute } from "./PublicRoute.jsx";
 import { RouteErrorBoundary } from "./RouteErrorBoundary.jsx";
@@ -66,19 +67,6 @@ const DcsPage = page(() => import("@/features/dcs/DcsPage.jsx"), "DcsPage");
 const DcFormPage = page(() => import("@/features/dcs/DcFormPage.jsx"), "DcFormPage");
 const DcOverviewPage = page(() => import("@/features/dcs/DcOverviewPage.jsx"), "DcOverviewPage");
 
-// The distance configurator moved into each client (Lanes tab); old links land there.
-function OldLanesRedirect() {
-  const { companyId, clientId, "*": rest } = useParams();
-  const base = `/companies/${encodeURIComponent(companyId)}`;
-  return <Navigate to={clientId ? `${base}/clients/${encodeURIComponent(clientId)}/lanes${rest ? `/${rest}` : ""}` : `${base}/clients`} replace />;
-}
-
-// A company has no overview page: opening a company lands on its Clients.
-function CompanyHome() {
-  const { companyId } = useParams();
-  return <Navigate to={`/companies/${encodeURIComponent(companyId)}/clients`} replace />;
-}
-
 function PageLoader() {
   return (
     <div className="flex min-h-[50vh] items-center justify-center text-muted-foreground">
@@ -103,8 +91,6 @@ function ProtectedLayout() {
   );
 }
 
-const CLIENT = "/companies/:companyId/clients/:clientId";
-
 export function AppRouter() {
   return (
     <Routes>
@@ -120,62 +106,68 @@ export function AppRouter() {
       />
 
       <Route element={<ProtectedLayout />}>
-        <Route path="/" element={<Navigate to="/companies" replace />} />
-        <Route path="/war-room" element={<WarRoomPage />} />
+        <Route path="/" element={<Navigate to={P.companies} replace />} />
+        <Route path={P.warRoom} element={<WarRoomPage />} />
 
-        {/* Companies */}
-        <Route path="/companies" element={<CompaniesPage />} />
-        <Route path="/companies/new" element={<CompanyFormPage />} />
-        <Route path="/companies/:companyId" element={<CompanyHome />} />
-        <Route path="/companies/:companyId/edit" element={<CompanyFormPage editing />} />
+        {/* Companies. No address carries an id: the selection lives in Redux (see app/navigation.jsx). */}
+        <Route path={P.companies} element={<CompaniesPage />} />
+        <Route path={P.companyNew} element={<CompanyFormPage />} />
 
-        {/* Clients */}
-        <Route path="/companies/:companyId/clients" element={<ClientsPage />} />
-        <Route path="/companies/:companyId/clients/new" element={<ClientFormPage />} />
+        <Route element={<RequireScope keys={["companyId"]} />}>
+          <Route path={P.companyEdit} element={<CompanyFormPage editing />} />
 
-        {/* Client page: details on top, Factories, Dealers and Lanes tabs below */}
-        <Route path={CLIENT} element={<ClientDetailLayout />}>
-          <Route index element={<Navigate to="factories" replace />} />
-          <Route path="factories" element={<FactoriesTab />} />
-          <Route path="dealers" element={<DealersTab />} />
-          <Route path="lanes" element={<LanesTab />} />
+          {/* Clients */}
+          <Route path={P.clients} element={<ClientsPage />} />
+          <Route path={P.clientNew} element={<ClientFormPage />} />
+
+          {/* Trucks, drivers and delivery challans */}
+          <Route path={P.trucks} element={<TrucksPage />} />
+          <Route path={P.truckNew} element={<TruckFormPage />} />
+          <Route path={P.drivers} element={<DriversPage />} />
+          <Route path={P.driverNew} element={<DriverFormPage />} />
+          <Route path={P.dcs} element={<DcsPage />} />
+          <Route path={P.dcNew} element={<DcFormPage />} />
         </Route>
 
-        {/* Factories */}
-        <Route path={`${CLIENT}/factories/new`} element={<FactoryFormPage />} />
-        <Route path={`${CLIENT}/factories/:factoryId`} element={<FactoryOverviewPage />} />
-        <Route path={`${CLIENT}/factories/:factoryId/edit`} element={<FactoryFormPage editing />} />
-        <Route path={`${CLIENT}/factories/:factoryId/geofence`} element={<GeofenceMapEditorPage />} />
+        <Route element={<RequireScope keys={["companyId", "truckId"]} />}>
+          <Route path={P.truckTrips} element={<TruckTripsPage />} />
+        </Route>
+        <Route element={<RequireScope keys={["companyId", "tripId"]} />}>
+          <Route path={P.trip} element={<TripDetailsPage />} />
+        </Route>
+        <Route element={<RequireScope keys={["companyId", "dcId"]} />}>
+          <Route path={P.dc} element={<DcOverviewPage />} />
+        </Route>
 
-        {/* Dealers */}
-        <Route path={`${CLIENT}/dealers/new`} element={<DealerFormPage />} />
-        <Route path={`${CLIENT}/dealers/:dealerId`} element={<DealerOverviewPage />} />
-        <Route path={`${CLIENT}/dealers/:dealerId/edit`} element={<DealerFormPage editing />} />
+        <Route element={<RequireScope keys={["companyId", "clientId"]} />}>
+          {/* Client page: details on top, Factories, Dealers and Lanes tabs below */}
+          <Route path={P.client} element={<ClientDetailLayout />}>
+            <Route index element={<Navigate to="factories" replace />} />
+            <Route path="factories" element={<FactoriesTab />} />
+            <Route path="dealers" element={<DealersTab />} />
+            <Route path="lanes" element={<LanesTab />} />
+          </Route>
+          <Route path={P.factoryNew} element={<FactoryFormPage />} />
+          <Route path={P.dealerNew} element={<DealerFormPage />} />
+          <Route path={P.laneNew} element={<LaneFormPage />} />
+        </Route>
 
-        {/* Trucks and trips */}
-        <Route path="/companies/:companyId/trucks" element={<TrucksPage />} />
-        <Route path="/companies/:companyId/trucks/new" element={<TruckFormPage />} />
-        <Route path="/companies/:companyId/trucks/:truckId/trips" element={<TruckTripsPage />} />
-        <Route path="/companies/:companyId/trips/:tripId" element={<TripDetailsPage />} />
+        <Route element={<RequireScope keys={["companyId", "clientId", "factoryId"]} />}>
+          <Route path={P.factory} element={<FactoryOverviewPage />} />
+          <Route path={P.factoryEdit} element={<FactoryFormPage editing />} />
+          <Route path={P.factoryGeofence} element={<GeofenceMapEditorPage />} />
+        </Route>
+        <Route element={<RequireScope keys={["companyId", "clientId", "dealerId"]} />}>
+          <Route path={P.dealer} element={<DealerOverviewPage />} />
+          <Route path={P.dealerEdit} element={<DealerFormPage editing />} />
+        </Route>
+        <Route element={<RequireScope keys={["companyId", "clientId", "laneId"]} />}>
+          <Route path={P.lane} element={<LaneOverviewPage />} />
+          <Route path={P.laneEdit} element={<LaneFormPage editing />} />
+        </Route>
 
-        {/* Drivers */}
-        <Route path="/companies/:companyId/drivers" element={<DriversPage />} />
-        <Route path="/companies/:companyId/drivers/new" element={<DriverFormPage />} />
-
-        {/* Lanes (distance configuration) of a client */}
-        <Route path={`${CLIENT}/lanes/new`} element={<LaneFormPage />} />
-        <Route path={`${CLIENT}/lanes/:laneId`} element={<LaneOverviewPage />} />
-        <Route path={`${CLIENT}/lanes/:laneId/edit`} element={<LaneFormPage editing />} />
-        <Route path="/companies/:companyId/distance-configurator" element={<OldLanesRedirect />} />
-        <Route path="/companies/:companyId/distance-configurator/clients/:clientId/lanes/*" element={<OldLanesRedirect />} />
-
-        {/* Distribution centres */}
-        <Route path="/companies/:companyId/dc" element={<DcsPage />} />
-        <Route path="/companies/:companyId/dc/new" element={<DcFormPage />} />
-        <Route path="/companies/:companyId/dc/:dcId" element={<DcOverviewPage />} />
-
-        {/* Fallback */}
-        <Route path="*" element={<Navigate to="/companies" replace />} />
+        {/* Fallback (including old addresses with ids in them) */}
+        <Route path="*" element={<Navigate to={P.companies} replace />} />
       </Route>
     </Routes>
   );

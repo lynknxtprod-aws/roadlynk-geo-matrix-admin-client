@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { PATHS, useScope } from "@/app/navigation.jsx";
 import { useSWRConfig } from "swr";
 
 import { createDriver } from "./drivers.api.js";
@@ -60,7 +61,7 @@ function Field({
 }
 
 export function DriverFormPage() {
-  const { companyId } = useParams();
+  const { companyId } = useScope();
   const navigate = useNavigate();
   const toast = useToast();
   const { mutate: mutateCache } = useSWRConfig();
@@ -122,7 +123,7 @@ export function DriverFormPage() {
         { revalidate: true },
       );
       toast.success("Driver registered successfully");
-      navigate(`/companies/${encodeURIComponent(companyId)}/drivers`);
+      navigate(PATHS.drivers);
     } catch (error) {
       const normalized =
         error instanceof ApiError
@@ -138,7 +139,7 @@ export function DriverFormPage() {
     }
   };
 
-  const basePath = `/companies/${encodeURIComponent(companyId)}/drivers`;
+  const basePath = PATHS.drivers;
   return (
     <form
       ref={formRef}

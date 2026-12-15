@@ -1,7 +1,8 @@
 import { useMemo, useRef, useState } from "react";
 import { useSWRConfig } from "swr";
 import { LocateFixed } from "lucide-react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { PATHS, useScope } from "@/app/navigation.jsx";
 
 import { createClient } from "../../services/clientsService.js";
 import {
@@ -96,7 +97,7 @@ function Section({ title, description, children }) {
 }
 
 export function ClientFormPage() {
-  const { companyId } = useParams();
+  const { companyId } = useScope();
   const navigate = useNavigate();
   const toast = useToast();
   const { mutate: mutateCache } = useSWRConfig();
@@ -116,8 +117,7 @@ export function ClientFormPage() {
 
   const clientErrors = useMemo(() => validateClientForm(values), [values]);
 
-  const companyBase = `/companies/${encodeURIComponent(companyId)}`;
-  const clientsPath = `${companyBase}/clients`;
+  const clientsPath = PATHS.clients;
 
   const errorFor = (key) =>
     serverErrors[key] ||

@@ -25,6 +25,11 @@ export default defineConfig(({ mode }) => {
           target: apiTarget,
           changeOrigin: true,
         },
+        // Uploaded photos, in case the server returns them as "/uploads/…" paths.
+        "/uploads": {
+          target: apiTarget,
+          changeOrigin: true,
+        },
         "/socket.io": {
           target: apiTarget,
           changeOrigin: true,

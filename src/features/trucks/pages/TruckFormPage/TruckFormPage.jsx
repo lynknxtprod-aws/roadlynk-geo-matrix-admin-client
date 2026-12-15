@@ -1,5 +1,6 @@
 import { useMemo, useRef, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { PATHS, useScope } from "@/app/navigation.jsx";
 import { useSWRConfig } from "swr";
 
 import { createTruck } from "../../services/trucksService.js";
@@ -60,7 +61,7 @@ function Field({
 }
 
 export function TruckFormPage() {
-  const { companyId } = useParams();
+  const { companyId } = useScope();
   const navigate = useNavigate();
   const toast = useToast();
   const { mutate: mutateCache } = useSWRConfig();
@@ -104,7 +105,7 @@ export function TruckFormPage() {
         { revalidate: true },
       );
       toast.success("Truck registered successfully");
-      navigate(`/companies/${encodeURIComponent(companyId)}/trucks`);
+      navigate(PATHS.trucks);
     } catch (error) {
       const normalized =
         error instanceof ApiError
@@ -120,7 +121,7 @@ export function TruckFormPage() {
     }
   };
 
-  const basePath = `/companies/${encodeURIComponent(companyId)}/trucks`;
+  const basePath = PATHS.trucks;
   return (
     <form
       ref={formRef}

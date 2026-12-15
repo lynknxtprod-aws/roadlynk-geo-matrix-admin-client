@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { LocateFixed } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { Link, useNavigate } from "react-router-dom";
+import { PATHS, useScope } from "@/app/navigation.jsx";
 import { getCompanies, createCompany, updateCompany } from "../../services/companiesService.js";
 import {
   companyApiErrors,
@@ -83,7 +84,7 @@ function FormSkeleton() {
 }
 
 export function CompanyFormPage({ editing = false }) {
-  const { companyId } = useParams();
+  const { companyId } = useScope();
   const navigate = useNavigate();
   const toast = useToast();
   const { mutate: mutateCache } = useSWRConfig();
@@ -201,7 +202,7 @@ export function CompanyFormPage({ editing = false }) {
         { revalidate: false },
       );
       toast.success(editing ? "Company updated" : "Company created");
-      navigate("/companies");
+      navigate(PATHS.companies);
     } catch (error) {
       const normalized =
         error instanceof ApiError
@@ -239,7 +240,7 @@ export function CompanyFormPage({ editing = false }) {
           This company may have been removed, or the link may be incorrect.
         </p>
         <Link
-          to="/companies"
+          to={PATHS.companies}
           className="mt-4 inline-block text-sm font-medium text-accent hover:underline"
         >
           Back to companies
@@ -439,7 +440,7 @@ export function CompanyFormPage({ editing = false }) {
         <Button
           variant="secondary"
           type="button"
-          onClick={() => navigate("/companies")}
+          onClick={() => navigate(PATHS.companies)}
         >
           Cancel
         </Button>

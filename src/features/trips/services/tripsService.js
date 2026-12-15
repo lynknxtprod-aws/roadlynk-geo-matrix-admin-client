@@ -1,4 +1,5 @@
 import { api, ApiError } from "@/shared/api/http.js";
+import { API_BASE_URL } from "@/config/env.js";
 
 export const TRIP_HISTORY_PAGE_SIZE = 20;
 export const TRIP_GPS_PAGE_SIZE = 500;
@@ -98,4 +99,55 @@ export async function getActiveTripByTruckNumber(truckNumber) {
     throw new ApiError("The server returned an unexpected active trip response.");
   }
   return trip;
+}
+
+/**
+ * Records an unloading for the trip, through the same endpoint the driver app uses,
+ * so the entry reaches the trip, the WebSocket and the driver app alike.
+ * The server answers 202: the record is applied shortly after, asynchronously.
+ */
+export async function submitUnloading(tripId, { bagsUnloaded, imageUrl, location }) {
+  return api.post(`/api/driver-trip/${encodeURIComponent(tripId)}/bag-count`, {
+    bagsUnloaded,
+    imageUrl,
+    location,
+  });
+}
+
+const isPhotoUrl = (value) => /^(https?:\/\/|\/)\S+$/.test(value);
+
+/**
+ * The first photo link in an upload response (same rule as the driver app): looks through
+ * the whole body, preferring fields named like a link, so `{ urls: [...] }`,
+ * `{ data: [{ url }] }` and similar shapes all work. A path ("/uploads/a.jpg") is made
+ * absolute with the API origin. Null when there is no link.
+ */
+export function findPhotoUrl(body, origin) {
+  const queue = [body];
+  while (queue.length) {
+    const value = queue.shift();
+    if (typeof value === "string") {
+      if (isPhotoUrl(value)) return value.startsWith("/") ? `${origin}${value}` : value;
+    } else if (Array.isArray(value)) {
+      queue.push(...value);
+    } else if (value !== null && typeof value === "object") {
+      const entries = Object.entries(value);
+      entries.sort(([a], [b]) => Number(/url|link|location/i.test(b)) - Number(/url|link|location/i.test(a)));
+      queue.push(...entries.map(([, item]) => item));
+    }
+  }
+  return null;
+}
+
+/**
+ * Uploads an unloading photo the way the driver app does: POST /api/uploads/photos,
+ * multipart, field `photos`. Returns the photo's URL, to send as `imageUrl`.
+ */
+export async function uploadUnloadingPhoto(file) {
+  const form = new FormData();
+  form.append("photos", file, file.name || `unloading-${Date.now()}.jpg`);
+  const body = await api.post("/api/uploads/photos", form, { timeout: 60_000 });
+  const url = findPhotoUrl(body, API_BASE_URL || window.location.origin);
+  if (!url) throw new Error("The photo uploaded, but the server did not return its link.");
+  return url;
 }

@@ -1,86 +1,27 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { useCallback, useEffect, useState } from "react";
+import { useDispatch, useSelector } from "react-redux";
+import { useLocation } from "react-router-dom";
+import { PATHS, ScopedLink, useScope } from "@/app/navigation.jsx";
 import useSWR from "swr";
 import {
-  Activity,
   ArrowLeft,
-  CheckCircle2,
-  Clock3,
+  Info,
   Pause,
   Play,
   RefreshCw,
   SkipBack,
   SkipForward,
-  UserRound,
 } from "lucide-react";
 
 import { Button } from "@/shared/components/common/Button.jsx";
 import { getClient } from "@/features/clients";
-import { getTripDetails, TRIP_GPS_PAGE_SIZE } from "./services/tripsService.js";
 import { TripMap } from "./TripMap.jsx";
-import { createWarRoomSocket } from "../war-room/war-room.socket.js";
-
-function formatDate(value, withTime = true) {
-  if (!value) return "—";
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return "—";
-  return new Intl.DateTimeFormat("en-IN", {
-    day: "2-digit",
-    month: "short",
-    year: "numeric",
-    ...(withTime ? { hour: "2-digit", minute: "2-digit" } : {}),
-  }).format(date);
-}
-
-function formatStatus(value) {
-  const status = String(value || "—").replaceAll("_", " ");
-  return status.charAt(0).toUpperCase() + status.slice(1);
-}
-
-function formatDistance(meters) {
-  if (meters == null || !Number.isFinite(Number(meters))) return "—";
-  return `${(Number(meters) / 1000).toLocaleString("en-IN", { maximumFractionDigits: 2 })} km`;
-}
-
-function formatDuration(seconds) {
-  if (seconds == null || !Number.isFinite(Number(seconds))) return "—";
-  const minutes = Math.round(Number(seconds) / 60);
-  const hours = Math.floor(minutes / 60);
-  const remaining = minutes % 60;
-  return hours ? `${hours}h ${remaining}m` : `${remaining} min`;
-}
-
-function InfoCard({ label, value, detail, icon: Icon, highlight = false }) {
-  return (
-    <div
-      className={`rounded-xl border p-4 shadow-sm ${
-        highlight
-          ? "border-accent/40 bg-accent/5 ring-1 ring-accent/20"
-          : "border-border/70 bg-card"
-      }`}
-    >
-      <div className="flex items-center gap-2 text-xs font-medium text-muted-foreground">
-        {Icon && <Icon className="size-3.5" />}
-        {label}
-      </div>
-      <p className="mt-2 break-words font-display text-lg font-semibold tabular-nums">
-        {value ?? "—"}
-      </p>
-      {detail && <p className="mt-1 text-xs text-muted-foreground">{detail}</p>}
-    </div>
-  );
-}
-
-function DetailRow({ label, value }) {
-  return (
-    <div className="flex flex-col gap-1 border-b border-border/70 py-3 last:border-0 sm:flex-row sm:items-start sm:justify-between sm:gap-4">
-      <dt className="text-xs text-muted-foreground">{label}</dt>
-      <dd className="break-words text-sm font-medium sm:max-w-[65%] sm:text-right">
-        {value ?? "—"}
-      </dd>
-    </div>
-  );
-}
+import { useTripLiveData } from "./useTripLiveData.js";
+import { readUnloadingRecords } from "./unloadingRecords.js";
+import { UnloadingEntryTab } from "./UnloadingEntryTab.jsx";
+import { TripInfoTab } from "./TripInfoTab.jsx";
+import { DetailRow, formatDate } from "./tripDetailsUi.jsx";
+import { setTripTab } from "@/app/store/uiSlice.js";
 
 function TabButton({ active, onClick, children }) {
   return (
@@ -113,360 +54,77 @@ function getTripClientId(trip) {
     .find(Boolean);
 }
 
-function eventTimestamp(payload) {
-  const value =
-    payload?.timestamp ??
-    payload?.recordedAt ??
-    payload?.receivedAt ??
-    payload?.at ??
-    payload?.location?.recordedAt ??
-    payload?.location?.timestamp ??
-    payload?.location?.receivedAt ??
-    payload?.activeTrip?.lastRecordedAt ??
-    null;
-  if (!value) return 0;
-  const timestamp = new Date(value).getTime();
-  return Number.isFinite(timestamp) ? timestamp : 0;
-}
-
-function normalizedTruckNumber(value) {
-  return String(value ?? "")
-    .replace(/[\s-]/g, "")
-    .toUpperCase();
-}
-
-function matchesSelectedTruck(payload, selected) {
-  const payloadCompanyId =
-    payload?.companyId ??
-    payload?.truck?.companyId ??
-    payload?.activeTrip?.companyId;
-  const payloadTruckNumber =
-    payload?.truckNumber ??
-    payload?.truck?.truckNumber ??
-    payload?.activeTrip?.truck?.truckNumber;
-  return (
-    String(payloadCompanyId ?? "") === String(selected?.companyId ?? "") &&
-    normalizedTruckNumber(payloadTruckNumber) ===
-      normalizedTruckNumber(selected?.truckNumber)
-  );
-}
-
-function locationFromPayload(payload, previous) {
-  const location = payload?.location ?? payload ?? {};
-  const lat = Number(location.lat ?? payload?.lat);
-  const lng = Number(location.lng ?? payload?.lng);
-  if (!Number.isFinite(lat) || !Number.isFinite(lng)) return previous;
-  return {
-    ...previous,
-    ...location,
-    lat,
-    lng,
-    speedKmph: Number(
-      location.speedKmph ?? payload?.speedKmph ?? previous?.speedKmph ?? 0,
-    ),
-    heading: Number(
-      location.heading ?? payload?.heading ?? previous?.heading ?? 0,
-    ),
-    recordedAt:
-      location.recordedAt ??
-      location.timestamp ??
-      payload?.timestamp ??
-      previous?.recordedAt ??
-      null,
-    receivedAt:
-      location.receivedAt ??
-      payload?.receivedAt ??
-      previous?.receivedAt ??
-      null,
-    provider:
-      location.provider ??
-      payload?.source ??
-      payload?.provider ??
-      previous?.provider ??
-      null,
-  };
-}
-
-function mergeActiveTrip(previous, activeTrip) {
-  const previousTripId =
-    previous?.activeTripId ?? previous?.tripId ?? previous?._id;
-  if (
-    previousTripId &&
-    activeTrip.activeTripId &&
-    String(previousTripId) !== String(activeTrip.activeTripId)
-  ) {
-    previous = null;
-  }
-  const pick = (key) =>
-    Object.hasOwn(activeTrip, key) ? activeTrip[key] : previous?.[key];
-  const factory = activeTrip.factory;
-  const driver = activeTrip.driver;
-  const liveDriver = driver
-    ? {
-        ...previous?.driver,
-        ...driver,
-      }
-    : pick("driver");
-  const destination = Object.hasOwn(activeTrip, "destination")
-    ? activeTrip.destination
-    : previous?.destination;
-  const dcNumber = pick("dcNumber");
-
-  return {
-    ...previous,
-    _id: activeTrip.activeTripId ?? previous?._id,
-    tripId: activeTrip.activeTripId ?? previous?.tripId,
-    activeTripId: activeTrip.activeTripId ?? previous?.activeTripId,
-    companyId: pick("companyId"),
-    truck: {
-      ...previous?.truck,
-      ...activeTrip.truck,
-    },
-    status: pick("status"),
-    startedAt: pick("startedAt"),
-    closedAt: pick("closedAt"),
-    closedAtFactory: pick("closedAtFactory"),
-    factory: factory
-      ? {
-          ...previous?.factory,
-          ...factory,
-          _id: factory.factoryId ?? previous?.factory?._id,
-          factoryName: factory.factoryName ?? previous?.factory?.factoryName,
-        }
-      : pick("factory"),
-    dcId: pick("dcId"),
-    dcNumber,
-    dc: previous?.dc
-      ? {
-          ...previous.dc,
-          dcNumber,
-          _id: pick("dcId") ?? previous.dc._id,
-          snapshot: previous.dc.snapshot
-            ? {
-                ...previous.dc.snapshot,
-                driver: liveDriver,
-              }
-            : previous.dc.snapshot,
-        }
-      : previous?.dc,
-    clientId: pick("clientId"),
-    driver: liveDriver,
-    dealerId: pick("dealerId"),
-    dealer: destination
-      ? {
-          ...previous?.dealer,
-          dealerName: destination.name ?? previous?.dealer?.dealerName,
-          location: destination.location
-            ? {
-                ...previous?.dealer?.location,
-                coordinates: [
-                  destination.location.lng,
-                  destination.location.lat,
-                ],
-              }
-            : previous?.dealer?.location,
-        }
-      : destination === null
-        ? null
-        : previous?.dealer,
-    destination,
-    sapKm: pick("sapKm"),
-    permittedKm: pick("permittedKm"),
-    alertAtKm: pick("alertAtKm"),
-    routeStatus: pick("routeStatus"),
-    enteredDealerLocation: pick("enteredDealerLocation"),
-    unloadingCompleted: pick("unloadingCompleted"),
-    enteredDealerAt: pick("enteredDealerAt"),
-    distanceTravelledMeters: pick("distanceTravelledMeters"),
-    deviationCount: pick("deviationCount"),
-    lastDeviationAt: pick("lastDeviationAt"),
-    bagCount: pick("bagCount"),
-    clearanceStatus: pick("clearanceStatus"),
-    bagCountSubmittedAt: pick("bagCountSubmittedAt"),
-    thresholdAlertSent: pick("thresholdAlertSent"),
-    thresholdAlertAt: pick("thresholdAlertAt"),
-    thresholdAlertKm: pick("thresholdAlertKm"),
-    laneId: pick("laneId"),
-    lastLocation: pick("lastLocation"),
-    lastRecordedAt: pick("lastRecordedAt"),
-  };
-}
-
-function TripOverview({ trip }) {
-  const route = trip.approvedRoute;
-  const driver = trip.driver || trip.dc?.snapshot?.driver;
-  const snapshot = trip.dc?.snapshot;
-  const permittedKm = Number(trip.permittedKm);
-  const hasPermittedDistance =
-    trip.permittedKm != null && Number.isFinite(permittedKm);
-  const tripDistanceMeters = Number(trip.distanceTravelledMeters);
-  const hasTripDistance =
-    trip.distanceTravelledMeters != null && Number.isFinite(tripDistanceMeters);
-  const tripDurationSeconds = trip.startedAt
-    ? ((trip.closedAt ? new Date(trip.closedAt) : new Date()).getTime() -
-        new Date(trip.startedAt).getTime()) /
-      1000
-    : null;
-  const extraDistanceMeters =
-    hasPermittedDistance && hasTripDistance
-      ? Math.max(0, tripDistanceMeters - permittedKm * 2 * 1000)
-      : null;
-
-  return (
-    <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-        <InfoCard
-          label="Client"
-          value={snapshot?.client?.clientName || trip.client?.clientName}
-        />
-        <InfoCard
-          label="Factory"
-          value={trip.factory?.factoryName || snapshot?.factory?.factoryName}
-        />
-        <InfoCard
-          label="Dealer"
-          value={
-            trip.dealer?.dealerName ||
-            route?.to?.name ||
-            snapshot?.dealer?.dealerName
-          }
-        />
-        <InfoCard
-          label="SAP distance"
-          value={formatDistance(
-            Number(trip.sapKm ?? route?.sapKm ?? snapshot?.distance?.sapKm) *
-              1000,
-          )}
-        />
-        <InfoCard
-          label="Permitted distance"
-          value={
-            hasPermittedDistance ? formatDistance(permittedKm * 1000) : "—"
-          }
-        />
-        <InfoCard
-          label="Trip distance"
-          value={formatDistance(trip.distanceTravelledMeters)}
-        />
-        <InfoCard
-          label="Extra distance"
-          value={formatDistance(extraDistanceMeters)}
-          icon={Activity}
-          highlight
-        />
-        <InfoCard
-          label="Trip duration"
-          value={formatDuration(tripDurationSeconds)}
-          detail={!trip.closedAt ? "In progress" : undefined}
-          icon={Clock3}
-        />
-      </div>
-
-      <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
-        <section className="rounded-xl border border-border/70 bg-card p-5 shadow-sm">
-          <h2 className="mb-3 flex items-center gap-2 font-display text-sm font-semibold">
-            <UserRound className="size-4 text-accent" />
-            Truck & Driver
-          </h2>
-          <dl>
-            <DetailRow label="Truck number" value={trip.truck?.truckNumber} />
-            <DetailRow label="Driver name" value={driver?.driverName} />
-            <DetailRow label="Mobile number" value={driver?.mobileNumber} />
-            <DetailRow
-              label="Licence number"
-              value={
-                driver?.licenceNumber ||
-                trip.dc?.snapshot?.driver?.licenceNumber
-              }
-            />
-          </dl>
-        </section>
-
-        <section className="rounded-xl border border-border/70 bg-card p-5 shadow-sm">
-          <h2 className="mb-3 font-display text-sm font-semibold">
-            Full Trip Details
-          </h2>
-          <dl>
-            <DetailRow label="DC number" value={trip.dc?.dcNumber} />
-            <DetailRow label="Started at" value={formatDate(trip.startedAt)} />
-            <DetailRow label="Closed at" value={formatDate(trip.closedAt)} />
-            <DetailRow
-              label="Closed at factory"
-              value={trip.closedAtFactory?.factoryName}
-            />
-          </dl>
-        </section>
-
-        <section className="rounded-xl border border-border/70 bg-card p-5 shadow-sm">
-          <h2 className="mb-3 flex items-center gap-2 font-display text-sm font-semibold">
-            <CheckCircle2 className="size-4 text-accent" />
-            Dealer Arrival & Bag Clearance
-          </h2>
-          <dl>
-            <DetailRow
-              label="Dealer entry time"
-              value={formatDate(trip.enteredDealerAt)}
-            />
-            <DetailRow
-              label="Clearance status"
-              value={formatStatus(trip.clearanceStatus)}
-            />
-            <DetailRow
-              label="Bag count"
-              value={trip.bagCount?.toLocaleString("en-IN")}
-            />
-            <DetailRow
-              label="Bag count submitted"
-              value={formatDate(trip.bagCountSubmittedAt)}
-            />
-          </dl>
-        </section>
-      </div>
-    </div>
-  );
-}
 
 export function TripDetailsPage() {
-  const { companyId, tripId } = useParams();
+  const { companyId, tripId, truckId } = useScope();
+  const dispatch = useDispatch();
+  // The open tab is kept in Redux (not `?tab=` in the URL), so a refresh reopens it.
+  const savedTab = useSelector((state) => state.ui.tripTab);
   const location = useLocation();
-  const [trip, setTrip] = useState(null);
-  const [selectedTruckNumber, setSelectedTruckNumber] = useState("");
-  const [selectedTripKey, setSelectedTripKey] = useState("");
-  const [noActiveTrip, setNoActiveTrip] = useState(false);
-  const [gpsPoints, setGpsPoints] = useState([]);
-  const [currentLocation, setCurrentLocation] = useState(null);
-  const [socketStatus, setSocketStatus] = useState("Connecting");
-  const [socketError, setSocketError] = useState("");
-  const [snapshotLoading, setSnapshotLoading] = useState(true);
+  const currentTripKey = `${companyId}:${tripId}`;
+  const [activeTab, setActiveTab] = useState("overview");
+  // The map is built the first time its tab opens, then only hidden, so
+  // switching tabs keeps it (and its zoom and trail) instead of rebuilding it.
+  const [mapOpened, setMapOpened] = useState(false);
   const [selectedPoint, setSelectedPoint] = useState(null);
-  const [detailLoading, setDetailLoading] = useState(true);
-  const [detailError, setDetailError] = useState("");
-  const [detailRetry, setDetailRetry] = useState(0);
-  const [mapRefreshing, setMapRefreshing] = useState(false);
-  const [mapRefreshError, setMapRefreshError] = useState("");
-  const [gpsError, setGpsError] = useState("");
-  const [gpsLoading, setGpsLoading] = useState(false);
-  const [gpsHasMore, setGpsHasMore] = useState(false);
-  const [activeTab, setActiveTab] = useState("map");
   const [playing, setPlaying] = useState(false);
   const [playbackIndex, setPlaybackIndex] = useState(0);
   const [playbackSpeed, setPlaybackSpeed] = useState(1);
-  const cursorRef = useRef(null);
-  const hasMoreRef = useRef(false);
-  const loadingRef = useRef(false);
-  const socketRef = useRef(null);
-  const socketReadyRef = useRef(false);
-  const desiredTruckRef = useRef(null);
-  const subscribedTruckRef = useRef(null);
-  const latestSocketTimestampRef = useRef(0);
-  const snapshotTimeoutRef = useRef(null);
-  const syncSubscriptionRef = useRef(null);
-  const mapRefreshInProgressRef = useRef(false);
-  const currentTripKey = `${companyId}:${tripId}`;
-  desiredTruckRef.current =
-    selectedTripKey === currentTripKey && selectedTruckNumber
-      ? { companyId, truckNumber: selectedTruckNumber }
-      : null;
+
+  const openInitialTab = useCallback(
+    (loadedTrip) => {
+      setActiveTab(
+        savedTab === "unloading"
+          ? "unloading"
+          : savedTab === "map" ||
+              (savedTab !== "overview" && loadedTrip.status === "closed")
+            ? "map"
+            : "overview",
+      );
+    },
+    [savedTab],
+  );
+  const openTab = (tab) => {
+    setActiveTab(tab);
+    dispatch(setTripTab(tab));
+  };
+
+  const {
+    trip,
+    noActiveTrip,
+    selectedTruckNumber,
+    gpsPoints: orderedGpsPoints,
+    currentLocation,
+    socketStatus,
+    socketError,
+    snapshotLoading,
+    detailLoading,
+    detailError,
+    retryDetails,
+    refresh: refreshMapData,
+    refreshing: mapRefreshing,
+    refreshError: mapRefreshError,
+    gpsLoading,
+    gpsHasMore,
+    gpsError,
+    loadRemainingGps,
+  } = useTripLiveData({
+    companyId,
+    tripId,
+    truckNumberHint: location.state?.truckNumber,
+    onTripLoaded: openInitialTab,
+  });
+
+  useEffect(() => {
+    setSelectedPoint(null);
+    setPlaying(false);
+    setPlaybackIndex(0);
+    setMapOpened(false);
+  }, [currentTripKey]);
+  useEffect(() => {
+    if (activeTab === "map") setMapOpened(true);
+  }, [activeTab, currentTripKey]);
+
   const tripClientId = getTripClientId(trip);
   const snapshotClient = trip?.dc?.snapshot?.client;
   const embeddedClientZoneKm = [trip?.client?.zoneKm, snapshotClient?.zoneKm]
@@ -485,399 +143,6 @@ export function TripDetailsPage() {
   const clientZoneKm = [embeddedClientZoneKm, loadedClient?.zoneKm]
     .map(Number)
     .find((zoneKm) => Number.isFinite(zoneKm) && zoneKm > 0);
-
-  const orderedGpsPoints = useMemo(
-    () =>
-      [...gpsPoints].sort((a, b) => {
-        const timeDiff =
-          new Date(a.recordedAt).getTime() - new Date(b.recordedAt).getTime();
-        return timeDiff || String(a.id).localeCompare(String(b.id));
-      }),
-    [gpsPoints],
-  );
-
-  const loadRemainingGps = useCallback(
-    async (signal) => {
-      if (loadingRef.current || !hasMoreRef.current || !cursorRef.current)
-        return;
-      loadingRef.current = true;
-      setGpsLoading(true);
-      setGpsError("");
-      try {
-        while (hasMoreRef.current && cursorRef.current && !signal?.aborted) {
-          const response = await getTripDetails(companyId, tripId, {
-            gpsCursor: cursorRef.current,
-            gpsLimit: TRIP_GPS_PAGE_SIZE,
-            signal,
-          });
-          const newPoints = response.gps.points || [];
-          setGpsPoints((current) => {
-            const known = new Set(current.map((point) => point.id));
-            return [
-              ...current,
-              ...newPoints.filter((point) => !known.has(point.id)),
-            ];
-          });
-          cursorRef.current = response.gps.nextCursor || null;
-          hasMoreRef.current = Boolean(
-            response.gps.hasMore && response.gps.nextCursor,
-          );
-          setGpsHasMore(hasMoreRef.current);
-        }
-      } catch (error) {
-        if (!signal?.aborted)
-          setGpsError(
-            error?.message || "Unable to load the remaining GPS history.",
-          );
-      } finally {
-        loadingRef.current = false;
-        setGpsLoading(false);
-      }
-    },
-    [companyId, tripId],
-  );
-
-  const refreshMapData = useCallback(async () => {
-    if (mapRefreshInProgressRef.current) return;
-    mapRefreshInProgressRef.current = true;
-    setMapRefreshing(true);
-    setMapRefreshError("");
-
-    try {
-      const response = await getTripDetails(companyId, tripId, {
-        gpsLimit: TRIP_GPS_PAGE_SIZE,
-      });
-      const apiTripTimestamp = eventTimestamp({
-        recordedAt: response.trip.lastRecordedAt,
-      });
-
-      setTrip((current) => {
-        if (
-          response.trip.status === "active" &&
-          current?.status === "active" &&
-          current.activeTripId &&
-          latestSocketTimestampRef.current > apiTripTimestamp
-        ) {
-          return mergeActiveTrip(response.trip, current);
-        }
-        return response.trip;
-      });
-      setSelectedTruckNumber(
-        response.trip.truck?.truckNumber ||
-          location.state?.truckNumber ||
-          "",
-      );
-      setSelectedTripKey(currentTripKey);
-      setNoActiveTrip(false);
-      setGpsPoints((current) => {
-        const knownIds = new Set(current.map((point) => point.id));
-        return [
-          ...current,
-          ...(response.gps.points || []).filter(
-            (point) => !knownIds.has(point.id),
-          ),
-        ];
-      });
-    } catch (error) {
-      setMapRefreshError(
-        error?.message || "Unable to refresh trip data for the map.",
-      );
-    } finally {
-      mapRefreshInProgressRef.current = false;
-      setMapRefreshing(false);
-    }
-  }, [companyId, tripId, currentTripKey, location.state?.truckNumber]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setDetailLoading(true);
-    setDetailError("");
-    setGpsError("");
-    setTrip(null);
-    setNoActiveTrip(false);
-    setSelectedTruckNumber("");
-    setSelectedTripKey("");
-    setGpsPoints([]);
-    setCurrentLocation(null);
-    latestSocketTimestampRef.current = 0;
-    setSnapshotLoading(true);
-    setSocketError("");
-    setSelectedPoint(null);
-    setGpsHasMore(false);
-    setGpsLoading(false);
-    setPlaying(false);
-    setPlaybackIndex(0);
-    cursorRef.current = null;
-    hasMoreRef.current = false;
-    loadingRef.current = false;
-
-    (async () => {
-      try {
-        const response = await getTripDetails(companyId, tripId, {
-          gpsLimit: TRIP_GPS_PAGE_SIZE,
-          signal: controller.signal,
-        });
-        if (controller.signal.aborted) return;
-        setTrip(response.trip);
-        setSelectedTruckNumber(
-          response.trip.truck?.truckNumber || location.state?.truckNumber || "",
-        );
-        setSelectedTripKey(currentTripKey);
-        const requestedTab = new URLSearchParams(location.search).get("tab");
-        setActiveTab(
-          requestedTab === "map" ||
-            (requestedTab !== "overview" && response.trip.status === "closed")
-            ? "map"
-            : "overview",
-        );
-        setGpsPoints(response.gps.points || []);
-        cursorRef.current = response.gps.nextCursor || null;
-        hasMoreRef.current = Boolean(
-          response.gps.hasMore && response.gps.nextCursor,
-        );
-        setGpsHasMore(hasMoreRef.current);
-        setDetailLoading(false);
-
-        await loadRemainingGps(controller.signal);
-      } catch (error) {
-        if (!controller.signal.aborted) {
-          setDetailError(error?.message || "Unable to load trip details.");
-          setDetailLoading(false);
-        }
-      }
-    })();
-
-    return () => controller.abort();
-  }, [
-    companyId,
-    tripId,
-    loadRemainingGps,
-    location.search,
-    location.state?.truckNumber,
-    detailRetry,
-    currentTripKey,
-  ]);
-
-  useEffect(() => {
-    if (trip?.status !== "active" || !desiredTruckRef.current) {
-      return undefined;
-    }
-
-    const socket = createWarRoomSocket();
-    socketRef.current = socket;
-    socketReadyRef.current = false;
-    subscribedTruckRef.current = null;
-    setSocketStatus("Connecting");
-    setSocketError("");
-
-    const clearSnapshotTimeout = () => {
-      if (snapshotTimeoutRef.current) {
-        window.clearTimeout(snapshotTimeoutRef.current);
-        snapshotTimeoutRef.current = null;
-      }
-    };
-
-    const syncSubscription = () => {
-      const desired = desiredTruckRef.current;
-      const current = subscribedTruckRef.current;
-      const sameSubscription =
-        desired &&
-        current &&
-        desired.companyId === current.companyId &&
-        normalizedTruckNumber(desired.truckNumber) ===
-          normalizedTruckNumber(current.truckNumber);
-
-      if (current && !sameSubscription && socket.connected) {
-        socket.emit("unsubscribe_truck_location", current);
-        subscribedTruckRef.current = null;
-      }
-      if (
-        !desired ||
-        !socket.connected ||
-        !socketReadyRef.current ||
-        sameSubscription
-      ) {
-        return;
-      }
-
-      const subscription = {
-        companyId: String(desired.companyId),
-        truckNumber: desired.truckNumber,
-      };
-      socket.emit("subscribe_truck_location", subscription);
-      subscribedTruckRef.current = subscription;
-      setSnapshotLoading(true);
-      setSocketError("");
-      clearSnapshotTimeout();
-      snapshotTimeoutRef.current = window.setTimeout(() => {
-        const selected = desiredTruckRef.current;
-        if (
-          selected &&
-          selected.companyId === subscription.companyId &&
-          normalizedTruckNumber(selected.truckNumber) ===
-            normalizedTruckNumber(subscription.truckNumber)
-        ) {
-          setSnapshotLoading(false);
-          setSocketError(
-            "The live truck snapshot was not received. Check the connection and try again.",
-          );
-        }
-      }, 15_000);
-    };
-    syncSubscriptionRef.current = syncSubscription;
-
-    const applyActiveTrip = (activeTrip, eventName) => {
-      if (
-        eventName === "trip_closed" ||
-        !activeTrip ||
-        activeTrip.status === "closed"
-      ) {
-        setTrip((current) => (current?.status === "active" ? null : current));
-        setNoActiveTrip(true);
-        return;
-      }
-      setTrip((current) => mergeActiveTrip(current, activeTrip));
-      setNoActiveTrip(false);
-    };
-
-    const handleSnapshot = (payload) => {
-      const selected = desiredTruckRef.current;
-      if (!selected || !matchesSelectedTruck(payload, selected)) return;
-
-      clearSnapshotTimeout();
-      setSnapshotLoading(false);
-      setSocketError("");
-      setSocketStatus("Connected");
-
-      const timestamp = eventTimestamp(payload);
-      if (timestamp >= latestSocketTimestampRef.current) {
-        latestSocketTimestampRef.current = timestamp;
-        setCurrentLocation((current) => locationFromPayload(payload, current));
-        if (Object.hasOwn(payload, "activeTrip")) {
-          applyActiveTrip(payload.activeTrip, payload.event);
-        }
-      }
-    };
-
-    const handleTruckLocation = (payload) => {
-      const selected = desiredTruckRef.current;
-      if (!selected || !matchesSelectedTruck(payload, selected)) return;
-
-      const timestamp = eventTimestamp(payload);
-      if (timestamp < latestSocketTimestampRef.current) return;
-      latestSocketTimestampRef.current = timestamp;
-      setCurrentLocation((current) => locationFromPayload(payload, current));
-      if (Object.hasOwn(payload, "activeTrip")) {
-        applyActiveTrip(payload.activeTrip, payload.event);
-      }
-      setSnapshotLoading(false);
-      setSocketError("");
-      clearSnapshotTimeout();
-    };
-
-    const handleTripEvent = (payload) => {
-      const selected = desiredTruckRef.current;
-      if (!selected || !matchesSelectedTruck(payload, selected)) return;
-
-      const timestamp = eventTimestamp(payload);
-      if (timestamp < latestSocketTimestampRef.current) return;
-      latestSocketTimestampRef.current = timestamp;
-      if (Object.hasOwn(payload, "activeTrip")) {
-        applyActiveTrip(payload.activeTrip, payload.event);
-      } else if (payload.event === "trip_closed") {
-        applyActiveTrip(null, payload.event);
-      }
-    };
-
-    const handleConnect = () => {
-      setSocketStatus("Connected, authorizing");
-      clearSnapshotTimeout();
-      snapshotTimeoutRef.current = window.setTimeout(() => {
-        if (!socketReadyRef.current) {
-          setSnapshotLoading(false);
-          setSocketError(
-            "The War Room socket did not become ready. Check the connection and try again.",
-          );
-        }
-      }, 15_000);
-    };
-    const handleReady = () => {
-      socketReadyRef.current = true;
-      clearSnapshotTimeout();
-      setSocketError("");
-      setSocketStatus("Connected");
-      syncSubscription();
-    };
-    const handleDisconnect = (reason) => {
-      socketReadyRef.current = false;
-      subscribedTruckRef.current = null;
-      clearSnapshotTimeout();
-      setSnapshotLoading(true);
-      setSocketStatus(`Disconnected: ${reason}`);
-    };
-    const handleConnectError = (error) => {
-      socketReadyRef.current = false;
-      clearSnapshotTimeout();
-      setSnapshotLoading(false);
-      setSocketStatus("Connection error");
-      setSocketError(error.message);
-    };
-    const handleSocketException = (error) => {
-      clearSnapshotTimeout();
-      setSnapshotLoading(false);
-      setSocketError(
-        error?.message ||
-          "The server could not provide the selected truck snapshot.",
-      );
-    };
-    const handleReconnectAttempt = (attempt) => {
-      setSocketStatus(`Reconnecting (${attempt})`);
-    };
-
-    socket.on("connect", handleConnect);
-    socket.on("war_room_ready", handleReady);
-    socket.on("truck_location_snapshot", handleSnapshot);
-    socket.on("truck_location", handleTruckLocation);
-    socket.on("trip_event", handleTripEvent);
-    socket.on("disconnect", handleDisconnect);
-    socket.on("connect_error", handleConnectError);
-    socket.on("exception", handleSocketException);
-    socket.io.on("reconnect_attempt", handleReconnectAttempt);
-
-    const connectTimer = window.setTimeout(() => socket.connect(), 0);
-
-    return () => {
-      window.clearTimeout(connectTimer);
-      clearSnapshotTimeout();
-      const subscribed = subscribedTruckRef.current;
-      if (subscribed && socket.connected) {
-        socket.emit("unsubscribe_truck_location", subscribed);
-      }
-      subscribedTruckRef.current = null;
-      socketReadyRef.current = false;
-      syncSubscriptionRef.current = null;
-      socket.off("connect", handleConnect);
-      socket.off("war_room_ready", handleReady);
-      socket.off("truck_location_snapshot", handleSnapshot);
-      socket.off("truck_location", handleTruckLocation);
-      socket.off("trip_event", handleTripEvent);
-      socket.off("disconnect", handleDisconnect);
-      socket.off("connect_error", handleConnectError);
-      socket.off("exception", handleSocketException);
-      socket.io.off("reconnect_attempt", handleReconnectAttempt);
-      socket.disconnect();
-      socketRef.current = null;
-    };
-  }, [trip?.status, currentTripKey, selectedTripKey, selectedTruckNumber]);
-
-  useEffect(() => {
-    setCurrentLocation(null);
-    latestSocketTimestampRef.current = 0;
-    setSnapshotLoading(true);
-    setSocketError("");
-    syncSubscriptionRef.current?.();
-  }, [selectedTripKey, selectedTruckNumber]);
-
   useEffect(() => {
     if (!playing || orderedGpsPoints.length < 2) return undefined;
     const timer = window.setInterval(() => {
@@ -904,24 +169,25 @@ export function TripDetailsPage() {
     setSelectedPoint(null);
     setPlaying(true);
   };
-  const isClosed = trip?.status === "closed";
+  const isClosed = trip?.status === "closed" || Boolean(trip?.closedAt);
   const playbackPoint =
     selectedPoint ||
     (isClosed && orderedGpsPoints.length
       ? orderedGpsPoints[playbackIndex]
       : null);
-  const tripBasePath = `/companies/${encodeURIComponent(companyId)}/trucks/${encodeURIComponent(location.state?.truckId || trip?.truck?._id || "")}/trips`;
+  const backTruckId = truckId || trip?.truck?._id;
 
   return (
     <section className="mx-auto max-w-[1440px] space-y-5">
       <div>
-        <Link
-          to={tripBasePath}
+        <ScopedLink
+          to={backTruckId ? PATHS.truckTrips : PATHS.trucks}
+          scope={backTruckId ? { truckId: backTruckId } : undefined}
           className="mb-2 inline-flex items-center gap-1.5 text-xs font-medium text-muted-foreground hover:text-accent"
         >
           <ArrowLeft className="size-3.5" />
           Back to truck trips
-        </Link>
+        </ScopedLink>
         {detailLoading ? (
           <div className="h-8 w-64 animate-pulse rounded bg-secondary" />
         ) : trip ? (
@@ -989,7 +255,7 @@ export function TripDetailsPage() {
           <Button
             className="mt-4"
             variant="secondary"
-            onClick={() => setDetailRetry((attempt) => attempt + 1)}
+            onClick={retryDetails}
           >
             <RefreshCw />
             Retry
@@ -997,6 +263,31 @@ export function TripDetailsPage() {
         </div>
       ) : trip ? (
         <>
+          {trip.closedAt && (
+            <div
+              role="status"
+              className="flex flex-wrap items-center gap-3 rounded-xl border border-amber-200 bg-amber-50 px-4 py-3 text-amber-900 dark:border-amber-900/60 dark:bg-amber-950/40 dark:text-amber-200"
+            >
+              <Info className="size-5 shrink-0" />
+              <div className="min-w-0 flex-1">
+                <p className="text-sm font-semibold">This trip is closed</p>
+                <p className="text-sm">
+                  It closed on {formatDate(trip.closedAt)}
+                  {trip.closedAtFactory?.factoryName ? ` at ${trip.closedAtFactory.factoryName}` : ""}. A new
+                  trip has started for {trip.truck?.truckNumber || "this truck"}. Go back to see the new trip's details.
+                </p>
+              </div>
+              <ScopedLink
+                to={backTruckId ? PATHS.truckTrips : PATHS.trucks}
+                scope={backTruckId ? { truckId: backTruckId } : undefined}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg bg-amber-600 px-3 py-2 text-xs font-semibold text-white hover:bg-amber-700"
+              >
+                <ArrowLeft className="size-3.5" />
+                Back to truck trips
+              </ScopedLink>
+            </div>
+          )}
+
           <div className="border-b border-border">
             <nav
               className="flex gap-2 overflow-x-auto"
@@ -1004,38 +295,47 @@ export function TripDetailsPage() {
             >
               <TabButton
                 active={activeTab === "overview"}
-                onClick={() => {
-                  const url = new URL(window.location.href);
-                  url.searchParams.delete("tab");
-                  window.history.replaceState(window.history.state, "", url);
-                  setActiveTab("overview");
-                }}
+                onClick={() => openTab("overview")}
               >
                 Trip info
               </TabButton>
               <TabButton
                 active={activeTab === "map"}
-                onClick={() => {
-                  const url = new URL(window.location.href);
-                  url.searchParams.set("tab", "map");
-                  window.history.replaceState(
-                    window.history.state,
-                    "",
-                    url.href,
-                  );
-                  setActiveTab("map");
-                  void refreshMapData();
-                }}
+                onClick={() => openTab("map")}
               >
                 Map & Replay
+              </TabButton>
+              <TabButton
+                active={activeTab === "unloading"}
+                onClick={() => openTab("unloading")}
+              >
+                Unloading
               </TabButton>
             </nav>
           </div>
 
-          {activeTab === "overview" && <TripOverview trip={trip} />}
+          {activeTab === "overview" && (
+            <TripInfoTab
+              trip={trip}
+              currentLocation={currentLocation}
+              isLive={!isClosed}
+             
+            />
+          )}
 
-          {activeTab === "map" && (
-            <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_320px]">
+          {activeTab === "unloading" && (
+            <UnloadingEntryTab
+              key={currentTripKey}
+              trip={trip}
+              currentLocation={currentLocation}
+              onSubmitted={() => void refreshMapData()}
+            />
+          )}
+
+          {mapOpened && (
+            <div
+              className={`${activeTab === "map" ? "grid" : "hidden"} gap-4`}
+            >
               <div className="space-y-3">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div>
@@ -1050,7 +350,8 @@ export function TripDetailsPage() {
                         : "Live truck position and trip details from WebSocket updates."}
                     </p>
                   </div>
-                  <div className="text-right text-xs text-muted-foreground">
+                  <div className="flex items-center gap-3 text-right text-xs text-muted-foreground">
+                    <span>
                     {orderedGpsPoints.length.toLocaleString("en-IN")} GPS points
                     ·{" "}
                     {isClosed
@@ -1060,6 +361,16 @@ export function TripDetailsPage() {
                           ? "More available"
                           : "History loaded"
                       : "Live WebSocket position"}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => void refreshMapData()}
+                      disabled={mapRefreshing}
+                      className="inline-flex items-center gap-1 rounded-md border border-border px-2 py-1 font-medium text-foreground hover:bg-secondary disabled:opacity-60"
+                    >
+                      <RefreshCw className={`size-3 ${mapRefreshing ? "animate-spin" : ""}`} />
+                      Refresh
+                    </button>
                   </div>
                 </div>
                 {clientLoadError && (
@@ -1091,7 +402,9 @@ export function TripDetailsPage() {
                   </p>
                 )}
                 <TripMap
+                  key={currentTripKey}
                   gpsPoints={orderedGpsPoints}
+                  unloadingRecords={readUnloadingRecords(trip)}
                   approvedRoute={trip.approvedRoute}
                   dealer={
                     trip.dealer?.location?.coordinates?.length >= 2
@@ -1228,96 +541,6 @@ export function TripDetailsPage() {
                 )}
               </div>
 
-              <aside className="space-y-4">
-                <section className="rounded-xl border border-border/70 bg-card p-4 shadow-sm">
-                  <h3 className="font-display text-sm font-semibold">
-                    Route deviation
-                  </h3>
-                  <dl className="mt-2">
-                    <DetailRow
-                      label="Route status"
-                      value={formatStatus(trip.routeStatus)}
-                    />
-                    <DetailRow
-                      label="Deviation count"
-                      value={trip.deviationCount ?? 0}
-                    />
-                    <DetailRow
-                      label="Last deviation"
-                      value={formatDate(trip.lastDeviationAt)}
-                    />
-                  </dl>
-                </section>
-                <section className="rounded-xl border border-border/70 bg-card p-4 shadow-sm">
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="font-display text-sm font-semibold">
-                      Selected GPS reading
-                    </h3>
-                    {selectedPoint && (
-                      <button
-                        type="button"
-                        className="text-xs font-medium text-accent"
-                        onClick={() => setSelectedPoint(null)}
-                      >
-                        Clear
-                      </button>
-                    )}
-                  </div>
-                  {playbackPoint ? (
-                    <dl className="mt-2">
-                      <DetailRow
-                        label="Received at"
-                        value={formatDate(playbackPoint.receivedAt)}
-                      />
-                      <DetailRow
-                        label="Latitude"
-                        value={Number(playbackPoint.lat).toFixed(6)}
-                      />
-                      <DetailRow
-                        label="Longitude"
-                        value={Number(playbackPoint.lng).toFixed(6)}
-                      />
-                      <DetailRow
-                        label="Speed"
-                        value={`${Number(playbackPoint.speedKmph || 0).toFixed(1)} km/h`}
-                      />
-                      {playbackPoint.heading !== undefined && (
-                        <DetailRow
-                          label="Heading"
-                          value={`${Number(playbackPoint.heading || 0).toFixed(0)}°`}
-                        />
-                      )}
-                    </dl>
-                  ) : currentLocation ? (
-                    <dl className="mt-2">
-                      <DetailRow
-                        label="Received at"
-                        value={formatDate(currentLocation.receivedAt)}
-                      />
-                      <DetailRow
-                        label="Latitude"
-                        value={Number(currentLocation.lat).toFixed(6)}
-                      />
-                      <DetailRow
-                        label="Longitude"
-                        value={Number(currentLocation.lng).toFixed(6)}
-                      />
-                      <DetailRow
-                        label="Speed"
-                        value={`${Number(currentLocation.speedKmph || 0).toFixed(1)} km/h`}
-                      />
-                      <DetailRow
-                        label="Heading"
-                        value={`${Number(currentLocation.heading || 0).toFixed(0)}°`}
-                      />
-                    </dl>
-                  ) : (
-                    <p className="mt-3 text-xs text-muted-foreground">
-                      Click the map to inspect the nearest GPS reading.
-                    </p>
-                  )}
-                </section>
-              </aside>
             </div>
           )}
         </>

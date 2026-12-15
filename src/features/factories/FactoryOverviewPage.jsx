@@ -1,7 +1,8 @@
 import { useEffect } from "react";
 import useSWR from "swr";
 import { Circle, Crosshair, MapPin, Pencil, PenTool, RefreshCw, Shapes } from "lucide-react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { PATHS, useScope } from "@/app/navigation.jsx";
 import {
   AdvancedMarker,
   Circle as MapCircle,
@@ -88,10 +89,10 @@ const primaryButton =
 
 /** One factory: its details, then its geofences on a map. Navigation back is in the breadcrumb. */
 export function FactoryOverviewPage() {
-  const { companyId, clientId, factoryId } = useParams();
+  const { companyId, clientId, factoryId } = useScope();
   const location = useLocation();
   const clientName = location.state?.clientName;
-  const basePath = `/companies/${encodeURIComponent(companyId)}/clients/${encodeURIComponent(clientId)}/factories`;
+  const basePath = PATHS.clientFactories;
   const { data: factory, error, isLoading, mutate } = useSWR(["factory", companyId, clientId, factoryId], () =>
     getFactory(companyId, clientId, factoryId),
   );
@@ -132,7 +133,7 @@ export function FactoryOverviewPage() {
     );
   }
 
-  const geofencePath = `${basePath}/${encodeURIComponent(factoryId)}/geofence`;
+  const geofencePath = PATHS.factoryGeofence;
   const address = formatFactoryAddress(factory.address);
 
   return (
@@ -155,7 +156,7 @@ export function FactoryOverviewPage() {
             </span>
           </div>
         </div>
-        <Link to={`${basePath}/${encodeURIComponent(factoryId)}/edit`} state={{ clientName }} className={secondaryButton}>
+        <Link to={PATHS.factoryEdit} state={{ clientName }} className={secondaryButton}>
           <Pencil className="size-4" />
           Edit
         </Link>

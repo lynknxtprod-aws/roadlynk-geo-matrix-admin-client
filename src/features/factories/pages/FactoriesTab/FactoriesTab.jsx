@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
-import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useOutletContext } from "react-router-dom";
+import { PATHS, ScopedLink, useGo, useScope } from "@/app/navigation.jsx";
 import { Eye, Factory } from "lucide-react";
 import { DataList } from "@/shared/components/common/DataList.jsx";
 import { listButton } from "@/shared/components/common/ListStates.jsx";
@@ -32,13 +33,13 @@ const COLUMNS = [
 
 /** Factories tab of the client page. */
 export function FactoriesTab() {
-  const { companyId, clientId } = useParams();
+  const { companyId, clientId } = useScope();
   const { clientName } = useOutletContext() ?? {};
-  const navigate = useNavigate();
+  const go = useGo();
   const [adding, setAdding] = useState(false);
   const closeAdd = useCallback(() => setAdding(false), []);
-  const basePath = `/companies/${encodeURIComponent(companyId)}/clients/${encodeURIComponent(clientId)}/factories`;
-  const pathOf = (factory) => `${basePath}/${encodeURIComponent(factory._id)}`;
+  const onePath = PATHS.factory;
+  const scopeOf = (factory) => ({ factoryId: factory._id });
 
   return (
     <>
@@ -52,15 +53,15 @@ export function FactoriesTab() {
         icon={Factory}
         emptyDescription="Add the client's pickup sites. You can draw each factory's geofences after saving it."
         onAdd={() => setAdding(true)}
-        primary={(factory) => ({ title: factory.factoryName, code: factory.factoryCode, href: pathOf(factory), state: { clientName } })}
+        primary={(factory) => ({ title: factory.factoryName, code: factory.factoryCode, href: onePath, scope: scopeOf(factory), state: { clientName } })}
         columns={COLUMNS}
         sortable
-        onOpen={(factory) => navigate(pathOf(factory), { state: { clientName } })}
+        onOpen={(factory) => go(onePath, scopeOf(factory), { state: { clientName } })}
         action={(factory) => (
-          <Link to={pathOf(factory)} state={{ clientName }} className={listButton.view} aria-label={`View ${factory.factoryName}`}>
+          <ScopedLink to={onePath} scope={scopeOf(factory)} state={{ clientName }} className={listButton.view} aria-label={`View ${factory.factoryName}`}>
             <Eye className="size-3.5" />
             View
-          </Link>
+          </ScopedLink>
         )}
       />
       <FactoryDrawer open={adding} onClose={closeAdd} />

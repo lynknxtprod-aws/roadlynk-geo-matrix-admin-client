@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { useNavigate } from "react-router-dom";
+import { PATHS, useGo } from "@/app/navigation.jsx";
 import { Mail, Pencil, Phone, Truck } from "lucide-react";
 import { DataList } from "@/shared/components/common/DataList.jsx";
 import { listButton } from "@/shared/components/common/ListStates.jsx";
@@ -12,12 +12,11 @@ import { CopyButton } from "./components/CopyButton.jsx";
 const SEARCH_FIELDS = ["companyName", "companyCode", "phoneNumber", "email"];
 const NOUN = { one: "company", many: "companies" };
 
-const companyPath = (company) => `/companies/${encodeURIComponent(company._id)}/clients`;
-
 const primary = (company) => ({
   title: company.companyName,
   code: company.companyCode,
-  href: companyPath(company),
+  href: PATHS.clients,
+  scope: { companyId: company._id },
 });
 
 const COLUMNS = [
@@ -50,7 +49,7 @@ const COLUMNS = [
 ];
 
 export function CompaniesPage() {
-  const navigate = useNavigate();
+  const go = useGo();
   // `company` is kept while the drawer slides closed so its title doesn't change mid-animation.
   const [drawer, setDrawer] = useState({ open: false, company: null });
   const [total, setTotal] = useState();
@@ -74,7 +73,7 @@ export function CompaniesPage() {
           primary={primary}
           columns={COLUMNS}
           sortable
-          onOpen={(company) => navigate(companyPath(company))}
+          onOpen={(company) => go(PATHS.clients, { companyId: company._id })}
           action={(company) => (
             <button
               type="button"

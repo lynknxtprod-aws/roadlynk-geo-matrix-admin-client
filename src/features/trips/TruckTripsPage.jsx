@@ -1,7 +1,8 @@
 import { useState } from "react";
 import useSWR from "swr";
 import { ArrowLeft, ArrowRight, Clock3, MapPin, RefreshCw, Truck as TruckIcon } from "lucide-react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { useLocation } from "react-router-dom";
+import { PATHS, ScopedLink, useScope } from "@/app/navigation.jsx";
 
 import { Button } from "@/shared/components/common/Button.jsx";
 import { getTruckById, getTruckTripHistory, TRIP_HISTORY_PAGE_SIZE } from "./services/tripsService.js";
@@ -17,12 +18,12 @@ function formatDate(value, withTime = true) {
   }).format(date);
 }
 
-function TripCard({ trip, companyId, truckId }) {
+function TripCard({ trip, truckId }) {
   const active = trip.status === "active";
-  const basePath = `/companies/${encodeURIComponent(companyId)}/trips/${encodeURIComponent(trip.tripId)}`;
   return (
-    <Link
-      to={basePath}
+    <ScopedLink
+      to={PATHS.trip}
+      scope={{ tripId: trip.tripId }}
       state={{ truckId, truckNumber: trip.truck?.truckNumber }}
       className={`block rounded-2xl border bg-card p-4 shadow-sm transition-all hover:-translate-y-0.5 hover:shadow-card focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent sm:p-5 ${active ? "border-emerald-500/70 ring-1 ring-emerald-500/15" : "border-border/70 hover:border-accent/40"}`}
     >
@@ -55,12 +56,12 @@ function TripCard({ trip, companyId, truckId }) {
       <div className="mt-4 flex justify-end border-t border-border pt-3 text-xs">
         <span className="font-medium text-accent">View trip details <span aria-hidden="true">→</span></span>
       </div>
-    </Link>
+    </ScopedLink>
   );
 }
 
 export function TruckTripsPage() {
-  const { companyId, truckId } = useParams();
+  const { companyId, truckId } = useScope();
   const location = useLocation();
   const passedTruck = location.state?.truck;
   const [page, setPage] = useState(1);
@@ -77,7 +78,6 @@ export function TruckTripsPage() {
   const pagination = data?.pagination;
   const totalPages = Number(pagination?.totalPages) || 1;
   const total = Number(pagination?.total) || 0;
-  const basePath = `/companies/${encodeURIComponent(companyId)}/trucks`;
 
   return (
     <section className="mx-auto max-w-6xl space-y-6">
@@ -105,7 +105,7 @@ export function TruckTripsPage() {
         <div className="rounded-xl border border-border/70 bg-card px-6 py-16 text-center shadow-card"><TruckIcon className="mx-auto size-8 text-muted-foreground/50" /><p className="mt-3 text-sm font-semibold">No trips found for this truck</p><p className="mt-1 text-sm text-muted-foreground">Trips will appear here once the truck has an associated trip.</p></div>
       ) : (
         <>
-          <div className="grid gap-3">{trips.map((trip) => <TripCard key={trip.tripId} trip={trip} companyId={companyId} truckId={truckId} />)}</div>
+          <div className="grid gap-3">{trips.map((trip) => <TripCard key={trip.tripId} trip={trip} truckId={truckId} />)}</div>
           <div className="flex items-center justify-between border-t border-border pt-4">
             <Button variant="secondary" disabled={page <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))}><ArrowLeft />Previous</Button>
             <span className="text-xs text-muted-foreground">Page {page} of {totalPages}</span>

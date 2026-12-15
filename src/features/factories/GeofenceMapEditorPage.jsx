@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AdvancedMarker, Map, useMap } from "@vis.gl/react-google-maps";
 import useSWR, { useSWRConfig } from "swr";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { PATHS, useScope } from "@/app/navigation.jsx";
 
 import { getFactory, setFactoryGeofences } from "./factories.api.js";
 import { factoryCoordinates } from "./factories.domain.js";
@@ -148,13 +149,13 @@ function GeofenceEditor({ factory, point, onSave, saving }) {
 }
 
 export function GeofenceMapEditorPage() {
-  const { companyId, clientId, factoryId } = useParams();
+  const { companyId, clientId, factoryId } = useScope();
   const location = useLocation();
   const navigate = useNavigate();
   const toast = useToast();
   const { mutate: mutateCache } = useSWRConfig();
   const clientName = location.state?.clientName;
-  const overviewPath = `/companies/${encodeURIComponent(companyId)}/clients/${encodeURIComponent(clientId)}/factories/${encodeURIComponent(factoryId)}`;
+  const overviewPath = PATHS.factory;
 
   const { data: factory, error, isLoading, mutate } = useSWR(
     ["factory", companyId, clientId, factoryId],

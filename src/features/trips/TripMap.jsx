@@ -118,6 +118,11 @@ function nearestPoint(points, target) {
   return nearest;
 }
 
+/**
+ * Trip map: approved route, GPS trail (history plus live readings, all passed in
+ * `gpsPoints`), dealer zone, start/destination and the live truck. It keeps no
+ * trip data of its own, so it can stay mounted while the page updates it.
+ */
 export function TripMap({
   gpsPoints = [],
   approvedRoute,
@@ -126,6 +131,7 @@ export function TripMap({
   onSelectPoint,
   currentLocation,
   playbackPoint,
+  unloadingRecords = [],
   isActive = false,
 }) {
   const [openInfo, setOpenInfo] = useState(null);
@@ -156,32 +162,6 @@ export function TripMap({
   const replayPosition = toLatLng(replayMarker);
   const hasSeparateReplayMarker = replayPosition && !samePosition(replayPosition, activePosition);
 
-  const selectablePoints = useMemo(
-    () => (isActive && activeMarker ? [...gpsPoints, activeMarker] : gpsPoints),
-    [gpsPoints, activeMarker, isActive],
-  );
-
-  // Positions received live (after the GPS history loaded) extend the trail.
-  const [liveGpsPositions, setLiveGpsPositions] = useState([]);
-  useEffect(() => {
-    if (!isActive) {
-      setLiveGpsPositions((current) => (current.length ? [] : current));
-      return;
-    }
-    if (!activePosition) return;
-    setLiveGpsPositions((current) => {
-      const previous = current.at(-1) || positions.at(-1);
-      return samePosition(previous, activePosition) ? current : [...current, activePosition];
-    });
-  }, [isActive, activePosition?.lat, activePosition?.lng, positions]); // eslint-disable-line react-hooks/exhaustive-deps
-  const liveTrailPositions = useMemo(() => {
-    const historyTail = positions.at(-1);
-    const trail = historyTail ? [historyTail] : [];
-    for (const point of liveGpsPositions) {
-      if (!samePosition(trail.at(-1), point)) trail.push(point);
-    }
-    return trail;
-  }, [positions, liveGpsPositions]);
 
   const fitPoints = useMemo(
     () => [
@@ -198,11 +178,11 @@ export function TripMap({
     setOpenInfo(null);
     const latLng = event.detail?.latLng;
     if (!latLng) return;
-    const point = nearestPoint(selectablePoints, latLng);
+    // gpsPoints already includes the live readings (the page adds them as they arrive).
+    const point = nearestPoint(gpsPoints, latLng);
     if (point) onSelectPoint?.(point);
   };
 
-  const trailLine = { strokeColor: "#2563eb", strokeWeight: 5, strokeOpacity: 0.92, clickable: false };
 
   return (
     <div className="overflow-hidden rounded-xl border border-border/70 bg-card">
@@ -214,6 +194,9 @@ export function TripMap({
           defaultZoom={7}
           gestureHandling="greedy"
           streetViewControl={false}
+          mapTypeControl={false}
+          cameraControl={false}
+          fullscreenControl={false}
           clickableIcons={false}
           onClick={selectNearest}
         >
@@ -229,8 +212,15 @@ export function TripMap({
               clickable={false}
             />
           )}
-          {positions.length > 1 && <Polyline path={positions} {...trailLine} />}
-          {liveTrailPositions.length > 1 && <Polyline path={liveTrailPositions} {...trailLine} />}
+          {positions.length > 1 && (
+            <Polyline
+              path={positions}
+              strokeColor="#2563eb"
+              strokeWeight={5}
+              strokeOpacity={0.92}
+              clickable={false}
+            />
+          )}
 
           {hasDealerZone && (
             <Circle
@@ -273,6 +263,64 @@ export function TripMap({
             >
               <Dot color="#7c3aed" ring={3} />
             </AdvancedMarker>
+          )}
+
+          {unloadingRecords
+            .filter((record) => record.position)
+            .map((record, index) => (
+              <AdvancedMarker
+                key={record.key}
+                position={record.position}
+                title={`Unloading ${index + 1}`}
+                zIndex={800}
+                onClick={() => toggleInfo(`unload:${record.key}`)}
+              >
+                <span className="grid size-6 place-items-center rounded-full border-2 border-white bg-amber-500 text-[11px] font-bold text-white shadow-md">
+                  {index + 1}
+                </span>
+              </AdvancedMarker>
+            ))}
+          {unloadingRecords.map((record, index) =>
+            openInfo === `unload:${record.key}` && record.position ? (
+              <InfoWindow
+                key={record.key}
+                position={record.position}
+                pixelOffset={[0, -14]}
+                headerContent={<strong>Unloading {index + 1}</strong>}
+                onCloseClick={() => setOpenInfo(null)}
+              >
+                <dl className="grid min-w-52 grid-cols-[auto_1fr] gap-x-3 gap-y-1 text-xs">
+                  <dt className="text-slate-500">Bags unloaded</dt>
+                  <dd className="font-semibold">{record.bagsUnloaded.toLocaleString("en-IN")}</dd>
+                  <dt className="text-slate-500">Recorded at</dt>
+                  <dd>{formatTime(record.at)}</dd>
+                  <dt className="text-slate-500">Location</dt>
+                  <dd className="font-mono">
+                    {record.position.lat.toFixed(6)}, {record.position.lng.toFixed(6)}
+                  </dd>
+                  {record.submissionId && (
+                    <>
+                      <dt className="text-slate-500">Submission</dt>
+                      <dd className="break-all font-mono text-[10px]">{record.submissionId}</dd>
+                    </>
+                  )}
+                </dl>
+                {record.imageUrl ? (
+                  <a href={record.imageUrl} target="_blank" rel="noreferrer" className="mt-2 block" title="Open the unloading photo">
+                    <img
+                      src={record.imageUrl}
+                      alt={`Unloading ${index + 1} proof`}
+                      className="max-h-40 w-full rounded-md border border-slate-200 object-cover"
+                      onError={(event) => {
+                        event.currentTarget.replaceWith(Object.assign(document.createElement("span"), { textContent: "Open photo", className: "text-xs text-blue-700 underline" }));
+                      }}
+                    />
+                  </a>
+                ) : (
+                  <p className="mt-2 text-xs text-slate-500">No photo</p>
+                )}
+              </InfoWindow>
+            ) : null,
           )}
 
           {openInfo === "from" && from && (
@@ -328,6 +376,9 @@ export function TripMap({
         )}
         <span className="inline-flex items-center gap-2"><i className="h-0.5 w-5 bg-blue-600" />Actual GPS trail</span>
         <span className="inline-flex items-center gap-2"><i className="h-0.5 w-5 bg-green-600" />Approved route</span>
+        {unloadingRecords.some((record) => record.position) && (
+          <span className="inline-flex items-center gap-2"><i className="size-2.5 rounded-full bg-amber-500" />Unloading point</span>
+        )}
         {isActive && (
           <span className="inline-flex items-center gap-2">
             <svg className="size-4" viewBox="0 0 32 32" aria-hidden="true">

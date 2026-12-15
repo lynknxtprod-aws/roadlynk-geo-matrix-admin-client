@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { FileText, Factory, MapPin, Store, Truck, UserRound, Weight, Pencil, Ban, RefreshCw, X } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
+import { PATHS, useScope } from "@/app/navigation.jsx";
 import { Button } from "@/shared/components/common/Button.jsx";
 import { useToast } from "@/shared/components/common/Toast.jsx";
 import { getDc, updateDc, voidDc } from "./dcs.api.js";
 import { DC_STATUS_LABELS, dcApiErrorMessage, tonnageToBags } from "./dcs.domain.js";
 
-const companyPath = (id) => `/companies/${encodeURIComponent(id)}`;
 const inputClass = "h-10 w-full rounded-[6px] border border-input bg-background px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/15";
 
 function InfoItem({ icon: Icon, label, value, secondary }) {
@@ -15,7 +15,7 @@ function InfoItem({ icon: Icon, label, value, secondary }) {
 }
 
 export function DcOverviewPage() {
-  const { companyId, dcId } = useParams();
+  const { companyId, dcId } = useScope();
   const navigate = useNavigate();
   const toast = useToast();
   const { mutate: mutateCache } = useSWRConfig();
@@ -63,7 +63,7 @@ export function DcOverviewPage() {
   };
 
   if (isLoading) return <div className="mx-auto max-w-5xl space-y-4" aria-busy="true"><div className="h-16 animate-pulse rounded-xl bg-secondary" /><div className="h-80 animate-pulse rounded-xl bg-secondary" /></div>;
-  if (error || !dc) return <div className="mx-auto max-w-3xl rounded-xl border border-border bg-card p-8 text-center"><p className="font-medium">Couldn't load delivery challan</p><p className="mt-2 text-sm text-destructive">{error?.message || "DC not found."}</p><div className="mt-4 flex justify-center gap-2"><Button variant="secondary" onClick={() => mutate()}><RefreshCw />Try again</Button><Button onClick={() => navigate(`${companyPath(companyId)}/dc`)}>Back to DCs</Button></div></div>;
+  if (error || !dc) return <div className="mx-auto max-w-3xl rounded-xl border border-border bg-card p-8 text-center"><p className="font-medium">Couldn't load delivery challan</p><p className="mt-2 text-sm text-destructive">{error?.message || "DC not found."}</p><div className="mt-4 flex justify-center gap-2"><Button variant="secondary" onClick={() => mutate()}><RefreshCw />Try again</Button><Button onClick={() => navigate(PATHS.dcs)}>Back to DCs</Button></div></div>;
 
   return <section className="mx-auto max-w-5xl space-y-5">
     <div className="flex flex-wrap items-center justify-between gap-3"><div><div className="flex flex-wrap items-center gap-3"><h1 className="font-display text-2xl font-semibold tracking-tight">{dc.dcNumber}</h1><span className={`rounded-full px-2.5 py-1 text-xs font-semibold ${dc.status === "voided" ? "bg-secondary text-muted-foreground" : dc.status === "voiding" ? "bg-amber-50 text-amber-700" : "bg-emerald-50 text-emerald-700"}`}>{DC_STATUS_LABELS[dc.status] || dc.status}</span></div><p className="mt-1 text-sm text-muted-foreground">Delivery challan details and dispatch references.</p></div><div className="flex gap-2">{active && <><Button variant="secondary" onClick={() => { setEditing((value) => !value); setFormError(""); }}><Pencil />{editing ? "Cancel edit" : "Edit quantities"}</Button><Button variant="secondary" className="text-destructive hover:text-destructive" onClick={() => { setVoidOpen(true); setFormError(""); }}><Ban />Void DC</Button></>}</div></div>

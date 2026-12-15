@@ -1,16 +1,17 @@
-import { useSyncExternalStore } from "react";
+import { useSelector } from "react-redux";
 import useSWR from "swr";
 
+import { store } from "@/app/store/index.js";
+import { rememberRecords } from "@/app/store/recordsSlice.js";
+
 /**
- * "Where am I" store: the companies, clients, factories, dealers and lanes this tab has already loaded.
+ * "Where am I" cache: the companies, clients, factories, dealers and lanes already loaded.
  *
  * The API services put every record they load in here (see `remember`). Pages that only need to
  * know *which* company or client they are in (breadcrumb, sidebar, client header, dealer zone
- * radius) read it with `useScopedRecord`, which calls the API only when the record isn't known yet,
- * e.g. a link opened in a new tab. Kept in sessionStorage, so a refresh doesn't fetch them again.
+ * radius) read it with `useScopedRecord`, which calls the API only when the record isn't known yet.
+ * Kept in the Redux `records` slice, persisted, and cleared on logout.
  */
-
-const STORAGE_KEY = "roadlynk-scope";
 
 // What is kept per kind: just enough for names and headers (factory zones etc. stay with their page).
 const PICK = {
@@ -21,17 +22,6 @@ const PICK = {
   lanes: ["_id", "from", "to"],
 };
 
-function load() {
-  try {
-    return JSON.parse(sessionStorage.getItem(STORAGE_KEY)) ?? {};
-  } catch {
-    return {};
-  }
-}
-
-let state = load();
-const listeners = new Set();
-
 function pick(kind, record) {
   if (kind === "lanes") return { _id: record._id, from: { name: record.from?.name }, to: { name: record.to?.name } };
   const fields = PICK[kind];
@@ -40,41 +30,17 @@ function pick(kind, record) {
 
 /** Store one record or a list of records of a kind ("companies" | "clients" | "factories" | "dealers" | "lanes"). */
 export function remember(kind, records) {
-  const list = (Array.isArray(records) ? records : [records]).filter((record) => record?._id);
-  if (!list.length) return;
-  const current = state[kind] ?? {};
-  let next = null;
-  for (const record of list) {
-    const value = pick(kind, record);
-    if (JSON.stringify(current[record._id]) === JSON.stringify(value)) continue;
-    next ??= { ...current };
-    next[record._id] = value;
-  }
-  if (!next) return;
-  state = { ...state, [kind]: next };
-  try {
-    sessionStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-  } catch {
-    // Storage full or blocked: the store still works for this page load.
-  }
-  listeners.forEach((listener) => listener());
-}
-
-/** Forget everything, e.g. on logout. */
-export function clearScope() {
-  state = {};
-  sessionStorage.removeItem(STORAGE_KEY);
-  listeners.forEach((listener) => listener());
-}
-
-function subscribe(listener) {
-  listeners.add(listener);
-  return () => listeners.delete(listener);
+  const current = store.getState().records[kind] ?? {};
+  const changed = (Array.isArray(records) ? records : [records])
+    .filter((record) => record?._id)
+    .map((record) => pick(kind, record))
+    .filter((record) => JSON.stringify(current[record._id]) !== JSON.stringify(record));
+  if (changed.length) store.dispatch(rememberRecords({ kind, records: changed }));
 }
 
 /** The stored record, or null. Never calls the API. */
 export function useRemembered(kind, id) {
-  return useSyncExternalStore(subscribe, () => (id ? state[kind]?.[id] ?? null : null));
+  return useSelector((state) => (id ? state.records[kind]?.[id] ?? null : null));
 }
 
 /**

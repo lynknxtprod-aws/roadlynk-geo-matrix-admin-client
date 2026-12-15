@@ -1,5 +1,5 @@
 import { useCallback, useState } from "react";
-import { useNavigate, useParams } from "react-router-dom";
+import { PATHS, useGo, useScope } from "@/app/navigation.jsx";
 import { Eye, Handshake } from "lucide-react";
 import { DataList } from "@/shared/components/common/DataList.jsx";
 import { listButton } from "@/shared/components/common/ListStates.jsx";
@@ -30,8 +30,8 @@ const COLUMNS = [
 ];
 
 export function ClientsPage() {
-  const { companyId } = useParams();
-  const navigate = useNavigate();
+  const { companyId } = useScope();
+  const go = useGo();
   const [adding, setAdding] = useState(false);
   const [total, setTotal] = useState();
   // Kept while the panel slides closed, so its content doesn't vanish mid-animation.
@@ -39,11 +39,11 @@ export function ClientsPage() {
   const closeAdd = useCallback(() => setAdding(false), []);
   const closeView = useCallback(() => setViewing((current) => ({ ...current, open: false })), []);
 
-  const clientPath = (client) => `/companies/${encodeURIComponent(companyId)}/clients/${encodeURIComponent(client._id)}/factories`;
   const primary = (client) => ({
     title: client.clientName,
     code: client.clientCode,
-    href: clientPath(client),
+    href: PATHS.clientFactories,
+    scope: { clientId: client._id },
     state: { clientName: client.clientName },
   });
 
@@ -64,7 +64,7 @@ export function ClientsPage() {
         primary={primary}
         columns={COLUMNS}
         sortable
-        onOpen={(client) => navigate(clientPath(client), { state: { clientName: client.clientName } })}
+        onOpen={(client) => go(PATHS.clientFactories, { clientId: client._id }, { state: { clientName: client.clientName } })}
         action={(client) => (
           <button type="button" onClick={() => setViewing({ open: true, client })} className={listButton.view} aria-label={`View ${client.clientName}`}>
             <Eye className="size-3.5" />

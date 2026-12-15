@@ -1,7 +1,7 @@
 import { useCallback, useState } from "react";
 import { DriverDrawer } from "./components/DriverDrawer.jsx";
 import { UserRound } from "lucide-react";
-import { useParams } from "react-router-dom";
+import { useScope } from "@/app/navigation.jsx";
 import { DataList } from "@/shared/components/common/DataList.jsx";
 import { PageHeader } from "@/shared/components/common/PageHeader.jsx";
 import { formatPhoneDisplay } from "@/shared/utils/formatPhone.js";
@@ -16,7 +16,7 @@ const COLUMNS = [
 ];
 
 export function DriversPage() {
-  const { companyId } = useParams();
+  const { companyId } = useScope();
   const [total, setTotal] = useState();
   const [adding, setAdding] = useState(false);
   const closeAdd = useCallback(() => setAdding(false), []);

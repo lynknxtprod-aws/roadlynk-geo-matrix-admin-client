@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import useSWR from "swr";
 import { AdvancedMarker, Circle, InfoWindow, Map, useMap } from "@vis.gl/react-google-maps";
 import { Crosshair, MapPin, Pencil, Phone, Radius, RefreshCw, UserRound } from "lucide-react";
-import { Link, useLocation, useParams } from "react-router-dom";
+import { Link, useLocation } from "react-router-dom";
+import { PATHS, useScope } from "@/app/navigation.jsx";
 
 import { getDealer } from "./dealers.api.js";
 import { dealerCoordinates, formatDealerAddress } from "./dealers.domain.js";
@@ -96,9 +97,9 @@ const secondaryButton =
 
 /** One dealer: its details, then its location and zone. Navigation back is in the breadcrumb. */
 export function DealerOverviewPage() {
-  const { companyId, clientId, dealerId } = useParams();
+  const { companyId, clientId, dealerId } = useScope();
   const location = useLocation();
-  const basePath = `/companies/${encodeURIComponent(companyId)}/clients/${encodeURIComponent(clientId)}/dealers`;
+  const basePath = PATHS.clientDealers;
 
   const {
     data: dealer,
@@ -184,7 +185,7 @@ export function DealerOverviewPage() {
             )}
           </div>
         </div>
-        <Link to={`${basePath}/${encodeURIComponent(dealerId)}/edit`} state={{ clientName }} className={secondaryButton}>
+        <Link to={PATHS.dealerEdit} state={{ clientName }} className={secondaryButton}>
           <Pencil className="size-4" />
           Edit
         </Link>

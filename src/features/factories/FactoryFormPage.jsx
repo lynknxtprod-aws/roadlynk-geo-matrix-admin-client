@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { LocateFixed } from "lucide-react";
-import { Link, useLocation, useNavigate, useParams } from "react-router-dom";
+import { Link, useLocation, useNavigate } from "react-router-dom";
+import { PATHS, useScope } from "@/app/navigation.jsx";
 
 import { createFactory, getFactory, updateFactory } from "./factories.api.js";
 
@@ -89,7 +90,7 @@ function FormSkeleton() {
 }
 
 export function FactoryFormPage({ editing = false }) {
-  const { companyId, clientId, factoryId } = useParams();
+  const { companyId, clientId, factoryId } = useScope();
   const navigate = useNavigate();
   const location = useLocation();
   const toast = useToast();
@@ -98,9 +99,7 @@ export function FactoryFormPage({ editing = false }) {
   const formRef = useRef(null);
   const initializedFactoryId = useRef(null);
 
-  const basePath = `/companies/${encodeURIComponent(
-    companyId,
-  )}/clients/${encodeURIComponent(clientId)}/factories`;
+  const basePath = PATHS.clientFactories;
 
   const clientName = location.state?.clientName;
 
@@ -260,7 +259,7 @@ export function FactoryFormPage({ editing = false }) {
       toast.success(editing ? "Factory updated" : "Factory created");
 
       navigate(
-        editing ? `${basePath}/${encodeURIComponent(factoryId)}` : basePath,
+        editing ? PATHS.factory : basePath,
         {
           state: { clientName },
         },
@@ -518,7 +517,7 @@ export function FactoryFormPage({ editing = false }) {
           variant="secondary"
           type="button"
           onClick={() =>
-            navigate(editing ? `${basePath}/${factoryId}` : basePath, {
+            navigate(editing ? PATHS.factory : basePath, {
               state: { clientName },
             })
           }

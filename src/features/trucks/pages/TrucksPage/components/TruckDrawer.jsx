@@ -1,4 +1,4 @@
-import { useParams } from "react-router-dom";
+import { useScope } from "@/app/navigation.jsx";
 import { useSWRConfig } from "swr";
 import { Hash, LoaderCircle } from "lucide-react";
 import { useToast } from "@/shared/components/common/Toast.jsx";
@@ -12,7 +12,7 @@ const EMPTY_TRUCK_FORM = { truckProvider: "", truckNumber: "" };
 
 /** Slide-over form for registering a truck under the current company. */
 export function TruckDrawer({ open, onClose }) {
-  const { companyId } = useParams();
+  const { companyId } = useScope();
   const toast = useToast();
   const { mutate } = useSWRConfig();
 

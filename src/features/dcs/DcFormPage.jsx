@@ -8,7 +8,8 @@ import {
   UserRound,
   Weight,
 } from "lucide-react";
-import { Link, useNavigate, useParams } from "react-router-dom";
+
+import { PATHS, useGo, useScope } from "@/app/navigation.jsx";
 import { Button } from "@/shared/components/common/Button.jsx";
 import { SearchableSelect } from "@/shared/components/common/SearchableSelect.jsx";
 import { useToast } from "@/shared/components/common/Toast.jsx";
@@ -23,7 +24,6 @@ import { dcApiErrorMessage, tonnageToBags } from "./dcs.domain.js";
 
 const inputClass =
   "mt-1 h-10 w-full rounded-[6px] border border-input bg-background px-3 text-sm outline-none focus:border-accent focus:ring-2 focus:ring-accent/15";
-const companyPath = (id) => `/companies/${encodeURIComponent(id)}`;
 
 async function getAllPages(fetchPage, key) {
   const first = await fetchPage(1);
@@ -104,8 +104,8 @@ function ActiveTripNotice({ trip, error, prefilled, onRetry }) {
 }
 
 export function DcFormPage() {
-  const { companyId } = useParams();
-  const navigate = useNavigate();
+  const { companyId } = useScope();
+  const go = useGo();
   const toast = useToast();
   const { mutate: mutateCache } = useSWRConfig();
   const [values, setValues] = useState({
@@ -273,7 +273,7 @@ export function DcFormPage() {
         { revalidate: true },
       );
       toast.success(`${dc.dcNumber || "Delivery challan"} created`);
-      navigate(`${companyPath(companyId)}/dc/${encodeURIComponent(dc._id)}`);
+      go(PATHS.dc, { dcId: dc._id });
     } catch (error) {
       setFormError(dcApiErrorMessage(error));
       setBusy(false);
@@ -489,7 +489,7 @@ export function DcFormPage() {
           <Button
             type="button"
             variant="secondary"
-            onClick={() => navigate(`${companyPath(companyId)}/dc`)}
+            onClick={() => go(PATHS.dcs)}
           >
             Cancel
           </Button>

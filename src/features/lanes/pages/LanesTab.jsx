@@ -1,5 +1,6 @@
 import { Eye, Route } from "lucide-react";
-import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useOutletContext } from "react-router-dom";
+import { PATHS, ScopedLink, useGo, useScope } from "@/app/navigation.jsx";
 import { DataList } from "@/shared/components/common/DataList.jsx";
 import { listButton } from "@/shared/components/common/ListStates.jsx";
 import { getLanes } from "../lanes.api.js";
@@ -16,11 +17,10 @@ const COLUMNS = [
 
 /** Lanes tab of the client page: factory-to-dealer distances, built from this client's factories and dealers. */
 export function LanesTab() {
-  const { companyId, clientId } = useParams();
+  const { companyId, clientId } = useScope();
   const { clientName } = useOutletContext() ?? {};
-  const navigate = useNavigate();
-  const basePath = `/companies/${encodeURIComponent(companyId)}/clients/${encodeURIComponent(clientId)}/lanes`;
-  const lanePath = (lane) => `${basePath}/${encodeURIComponent(lane._id)}`;
+  const go = useGo();
+  const scopeOf = (lane) => ({ laneId: lane._id });
 
   return (
     <DataList
@@ -32,16 +32,16 @@ export function LanesTab() {
       noun={NOUN}
       icon={Route}
       emptyDescription="Connect one of this client's factories to one of its dealers to set the SAP and road distance."
-      onAdd={() => navigate(`${basePath}/new`, { state: { clientName } })}
-      primary={(lane) => ({ title: laneTitle(lane), href: lanePath(lane), state: { clientName } })}
+      onAdd={() => go(PATHS.laneNew, null, { state: { clientName } })}
+      primary={(lane) => ({ title: laneTitle(lane), href: PATHS.lane, scope: scopeOf(lane), state: { clientName } })}
       columns={COLUMNS}
       sortable
-      onOpen={(lane) => navigate(lanePath(lane), { state: { clientName } })}
+      onOpen={(lane) => go(PATHS.lane, scopeOf(lane), { state: { clientName } })}
       action={(lane) => (
-        <Link to={lanePath(lane)} state={{ clientName }} className={listButton.view} aria-label={`View lane ${laneTitle(lane)}`}>
+        <ScopedLink to={PATHS.lane} scope={scopeOf(lane)} state={{ clientName }} className={listButton.view} aria-label={`View lane ${laneTitle(lane)}`}>
           <Eye className="size-3.5" />
           View
-        </Link>
+        </ScopedLink>
       )}
     />
   );

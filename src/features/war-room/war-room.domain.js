@@ -44,6 +44,19 @@ function distanceKm(...sources) {
   return null;
 }
 
+/**
+ * Km left back to the factory: the server's `backToFactoryDistanceMeters`, set when
+ * unloading completes (driving distance from the last unloading point to the factory)
+ * and counted down as the truck drives. Null until the server has calculated it.
+ */
+function backToFactoryKm(...sources) {
+  const meters = numberValue(...sources.map((source) => source?.backToFactoryDistanceMeters));
+  return meters === null ? null : meters / 1000;
+}
+
+const hasBackToFactory = (source) =>
+  Boolean(source) && Object.hasOwn(source, "backToFactoryDistanceMeters");
+
 function getTruckNumber(row) {
   return String(
     first(
@@ -205,6 +218,7 @@ export function normalizeWarRoomTruck(row, index) {
       row?.permittedKm,
       row?.permittedDistanceKm,
     ),
+    backToFactoryKm: backToFactoryKm(trip, row),
     unloadingCompleted:
       typeof trip?.unloadingCompleted === "boolean"
         ? trip.unloadingCompleted
@@ -449,6 +463,12 @@ export function mergeWarRoomTruckEvent(row, message) {
     tripDistanceKm: distance ?? (tripCleared ? null : row.tripDistanceKm),
     permittedDistanceKm:
       permittedDistance ?? (tripCleared ? null : row.permittedDistanceKm),
+    // A message that carries the key (even as null) replaces the value; others keep it.
+    backToFactoryKm: tripCleared
+      ? null
+      : hasBackToFactory(message) || hasBackToFactory(activeTrip)
+        ? backToFactoryKm(message, activeTrip)
+        : (row.backToFactoryKm ?? null),
     unloadingCompleted,
     factoryName: tripCleared
       ? "Factory"
@@ -479,11 +499,8 @@ export function splitWarRoomTrucks(trucks) {
           : truck.permittedDistanceKm - truck.tripDistanceKm;
       toDealer.push({ ...truck, remainingKm });
     } else if (truck.unloadingCompleted === true) {
-      const factoryScoreKm =
-        truck.permittedDistanceKm === null || truck.tripDistanceKm === null
-          ? null
-          : truck.permittedDistanceKm * 2 - truck.tripDistanceKm;
-      toFactory.push({ ...truck, factoryScoreKm });
+      // Km left to the factory, straight from the server (backToFactoryDistanceMeters).
+      toFactory.push({ ...truck, factoryScoreKm: truck.backToFactoryKm });
     }
   }
 

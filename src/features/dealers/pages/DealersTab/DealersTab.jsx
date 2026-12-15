@@ -1,5 +1,6 @@
 import { useCallback, useState } from "react";
-import { Link, useNavigate, useOutletContext, useParams } from "react-router-dom";
+import { useOutletContext } from "react-router-dom";
+import { PATHS, ScopedLink, useGo, useScope } from "@/app/navigation.jsx";
 import { Eye, Store } from "lucide-react";
 import { DataList } from "@/shared/components/common/DataList.jsx";
 import { listButton } from "@/shared/components/common/ListStates.jsx";
@@ -26,13 +27,13 @@ const COLUMNS = [
 
 /** Dealers tab of the client page. */
 export function DealersTab() {
-  const { companyId, clientId } = useParams();
+  const { companyId, clientId } = useScope();
   const { clientName } = useOutletContext() ?? {};
-  const navigate = useNavigate();
+  const go = useGo();
   const [adding, setAdding] = useState(false);
   const closeAdd = useCallback(() => setAdding(false), []);
-  const basePath = `/companies/${encodeURIComponent(companyId)}/clients/${encodeURIComponent(clientId)}/dealers`;
-  const pathOf = (dealer) => `${basePath}/${encodeURIComponent(dealer._id)}`;
+  const onePath = PATHS.dealer;
+  const scopeOf = (dealer) => ({ dealerId: dealer._id });
 
   return (
     <>
@@ -46,15 +47,15 @@ export function DealersTab() {
         icon={Store}
         emptyDescription="Add the delivery points this client ships to."
         onAdd={() => setAdding(true)}
-        primary={(dealer) => ({ title: dealer.dealerName, code: dealer.dealerCode, href: pathOf(dealer), state: { clientName } })}
+        primary={(dealer) => ({ title: dealer.dealerName, code: dealer.dealerCode, href: onePath, scope: scopeOf(dealer), state: { clientName } })}
         columns={COLUMNS}
         sortable
-        onOpen={(dealer) => navigate(pathOf(dealer), { state: { clientName } })}
+        onOpen={(dealer) => go(onePath, scopeOf(dealer), { state: { clientName } })}
         action={(dealer) => (
-          <Link to={pathOf(dealer)} state={{ clientName }} className={listButton.view} aria-label={`View ${dealer.dealerName}`}>
+          <ScopedLink to={onePath} scope={scopeOf(dealer)} state={{ clientName }} className={listButton.view} aria-label={`View ${dealer.dealerName}`}>
             <Eye className="size-3.5" />
             View
-          </Link>
+          </ScopedLink>
         )}
       />
       <DealerDrawer open={adding} onClose={closeAdd} />

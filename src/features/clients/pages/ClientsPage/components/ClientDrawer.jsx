@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { useParams } from "react-router-dom";
+import { useScope } from "@/app/navigation.jsx";
 import { useSWRConfig } from "swr";
 import { Hash, Handshake, LoaderCircle, LocateFixed, Mail, MapPin, Phone, Radius, UserRound } from "lucide-react";
 import { ApiError } from "@/shared/api/http.js";
@@ -26,7 +26,7 @@ const Field = (props) => <FormField idPrefix="client" {...props} />;
 
 /** Slide-over form for adding a client to the current company. */
 export function ClientDrawer({ open, onClose }) {
-  const { companyId } = useParams();
+  const { companyId } = useScope();
   const toast = useToast();
   const { mutate } = useSWRConfig();
   const formRef = useRef(null);

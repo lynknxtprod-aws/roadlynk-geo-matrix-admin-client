@@ -1,7 +1,8 @@
 import { useEffect, useState } from "react";
 import useSWR, { useSWRConfig } from "swr";
 import { Check, Clock3, Factory, LoaderCircle, MapPin, Route, Truck } from "lucide-react";
-import { useLocation, useNavigate, useParams } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
+import { PATHS, useScope } from "@/app/navigation.jsx";
 import { useClient } from "@/features/clients";
 import { Button } from "@/shared/components/common/Button.jsx";
 import { SearchableSelect } from "@/shared/components/common/SearchableSelect.jsx";
@@ -19,13 +20,13 @@ function FormSkeleton() {
 }
 
 export function LaneFormPage({ editing = false }) {
-  const { companyId, clientId, laneId } = useParams();
+  const { companyId, clientId, laneId } = useScope();
   const location = useLocation();
   const navigate = useNavigate();
   const toast = useToast();
   const { mutate: mutateCache } = useSWRConfig();
   const clientNameFromState = location.state?.clientName;
-  const basePath = `/companies/${encodeURIComponent(companyId)}/clients/${encodeURIComponent(clientId)}/lanes`;
+  const basePath = PATHS.clientLanes;
   const [factoryId, setFactoryId] = useState("");
   const [dealerId, setDealerId] = useState("");
   const [sapKm, setSapKm] = useState("");
@@ -99,7 +100,7 @@ export function LaneFormPage({ editing = false }) {
       await mutateCache((key) => Array.isArray(key) && key[0] === "lanes" && key[1] === companyId && key[2] === clientId, undefined, { revalidate: true });
       if (editing) await mutateLane(saved, { revalidate: false });
       toast.success(editing ? "Lane updated" : "Lane created");
-      navigate(editing ? `${basePath}/${encodeURIComponent(laneId)}` : basePath, { state: { clientName } });
+      navigate(editing ? PATHS.lane : basePath, { state: { clientName } });
     } catch (error) {
       setFormError(laneApiErrorMessage(error));
       setBusy(false);
@@ -154,7 +155,7 @@ export function LaneFormPage({ editing = false }) {
 
         {formError && <div role="alert" className="rounded-md border border-destructive/30 bg-destructive/5 px-3 py-2.5 text-sm text-destructive">{formError}</div>}
         {clientError && <p className="text-xs text-muted-foreground">Client details could not be loaded: {clientError.message}</p>}
-        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-5"><Button type="button" variant="secondary" onClick={() => navigate(editing ? `${basePath}/${encodeURIComponent(laneId)}` : basePath, { state: { clientName } })}>Cancel</Button><Button type="submit" loading={busy} disabled={optionsLoading || (editing && laneLoading)}>{editing ? "Save changes" : "Create lane"}</Button></div>
+        <div className="flex flex-wrap items-center justify-end gap-2 border-t border-border pt-5"><Button type="button" variant="secondary" onClick={() => navigate(editing ? PATHS.lane : basePath, { state: { clientName } })}>Cancel</Button><Button type="submit" loading={busy} disabled={optionsLoading || (editing && laneLoading)}>{editing ? "Save changes" : "Create lane"}</Button></div>
       </div>
     </form>
   );
