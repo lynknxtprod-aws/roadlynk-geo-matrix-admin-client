@@ -114,12 +114,6 @@ function UnloadingDetails({ record, formatTime }) {
         <dd className="font-mono">
           {record.position.lat.toFixed(6)}, {record.position.lng.toFixed(6)}
         </dd>
-        {record.submissionId && (
-          <>
-            <dt className="text-slate-500">Submission</dt>
-            <dd className="break-all font-mono text-[10px]">{record.submissionId}</dd>
-          </>
-        )}
       </dl>
       {record.imageUrl ? (
         <a href={record.imageUrl} target="_blank" rel="noreferrer" className="mt-2 block" title="Open the unloading photo">
