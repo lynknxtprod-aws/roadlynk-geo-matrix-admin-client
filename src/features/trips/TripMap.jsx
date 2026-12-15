@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from "react";
-import { PackageOpen } from "lucide-react";
+import { Maximize2, Minimize2, PackageOpen } from "lucide-react";
 import {
   AdvancedMarker,
   Circle,
@@ -23,7 +23,8 @@ import {
 } from "@/shared/lib/maps/mapGeometry.js";
 
 const DEFAULT_CENTER = { lat: 13.0827, lng: 80.2707 };
-const MAP_HEIGHT = "h-[540px]";
+// Fits the window below the page header and tabs, between 360px and 520px.
+const MAP_HEIGHT = "h-[clamp(360px,calc(100dvh-26rem),520px)]";
 
 const TRUCK_SVG = (
   <svg viewBox="0 0 32 32" width="27" height="27" aria-hidden="true">
@@ -133,17 +134,31 @@ function UnloadingDetails({ record, formatTime }) {
   );
 }
 
-function RecenterTruckButton({ currentLocation }) {
+const mapButton =
+  "inline-flex items-center gap-1.5 rounded-md border border-border bg-card px-3 py-2 text-xs font-medium text-foreground shadow-md hover:bg-secondary";
+
+/** Top-right map buttons: Recenter truck (active trips) and Expand / Exit full view. */
+function MapButtons({ currentLocation, expanded, onToggleExpanded }) {
   const map = useMap();
   return (
     <MapControl position={ControlPosition.TOP_RIGHT}>
-      <button
-        type="button"
-        className="m-3 rounded-md border border-border bg-card px-3 py-2 text-xs font-medium text-foreground shadow-md hover:bg-secondary"
-        onClick={() => focusMapOn(map, currentLocation, 15)}
-      >
-        Recenter truck
-      </button>
+      <div className="m-3 flex gap-2">
+        {currentLocation && (
+          <button type="button" className={mapButton} onClick={() => focusMapOn(map, currentLocation, 15)}>
+            Recenter truck
+          </button>
+        )}
+        <button
+          type="button"
+          className={mapButton}
+          onClick={onToggleExpanded}
+          aria-pressed={expanded}
+          title={expanded ? "Exit full view (Esc)" : "Expand the map"}
+        >
+          {expanded ? <Minimize2 className="size-3.5" /> : <Maximize2 className="size-3.5" />}
+          {expanded ? "Exit full view" : "Expand"}
+        </button>
+      </div>
     </MapControl>
   );
 }
@@ -231,6 +246,22 @@ export function TripMap({
   );
   const unloadingGroups = useMemo(() => groupUnloadingPoints(unloadingRecords), [unloadingRecords]);
 
+  // Full view: the map fills the window; Esc or the backdrop closes it.
+  const [expanded, setExpanded] = useState(false);
+  useEffect(() => {
+    if (!expanded) return undefined;
+    const onKey = (event) => {
+      if (event.key === "Escape") setExpanded(false);
+    };
+    const overflow = document.body.style.overflow;
+    document.body.style.overflow = "hidden";
+    window.addEventListener("keydown", onKey);
+    return () => {
+      document.body.style.overflow = overflow;
+      window.removeEventListener("keydown", onKey);
+    };
+  }, [expanded]);
+
   const selectNearest = (event) => {
     setOpenInfo(null);
     const latLng = event.detail?.latLng;
@@ -242,10 +273,23 @@ export function TripMap({
 
 
   return (
-    <div className="overflow-hidden rounded-xl border border-border/70 bg-card">
-      <GoogleMapsProvider fallbackClassName={MAP_HEIGHT}>
+    <>
+    {expanded && (
+      <div className="fixed inset-0 z-[1600] bg-slate-950/50" aria-hidden="true" onClick={() => setExpanded(false)} />
+    )}
+    <div
+      className={
+        expanded
+          ? "fixed inset-3 z-[1601] flex flex-col overflow-hidden rounded-xl border border-border/70 bg-card shadow-2xl sm:inset-6"
+          : "overflow-hidden rounded-xl border border-border/70 bg-card"
+      }
+      role={expanded ? "dialog" : undefined}
+      aria-modal={expanded || undefined}
+      aria-label={expanded ? "Trip map, full view" : undefined}
+    >
+      <GoogleMapsProvider fallbackClassName={expanded ? "min-h-0 flex-1" : MAP_HEIGHT}>
         <Map
-          className={`${MAP_HEIGHT} w-full`}
+          className={`${expanded ? "min-h-0 flex-1" : MAP_HEIGHT} w-full`}
           mapId={GOOGLE_MAPS_MAP_ID}
           defaultCenter={positions[0] || routePositions[0] || DEFAULT_CENTER}
           defaultZoom={7}
@@ -258,7 +302,11 @@ export function TripMap({
           onClick={selectNearest}
         >
           <FitTripBounds points={fitPoints} currentLocation={activePosition} isActive={isActive} />
-          {isActive && activePosition && <RecenterTruckButton currentLocation={activePosition} />}
+          <MapButtons
+            currentLocation={isActive ? activePosition : null}
+            expanded={expanded}
+            onToggleExpanded={() => setExpanded((value) => !value)}
+          />
 
           {routePositions.length > 1 && (
             <Polyline
@@ -443,5 +491,6 @@ export function TripMap({
         )}
       </div>
     </div>
+    </>
   );
 }
