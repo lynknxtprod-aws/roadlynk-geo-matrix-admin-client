@@ -32,7 +32,7 @@ function TripCard({ trip, truckId }) {
           <p className="font-display text-base font-semibold">{trip.dcNumber || "Trip without DC"}</p>
           <p className="mt-1 text-xs text-muted-foreground">Trip started {formatDate(trip.startedAt)}</p>
         </div>
-        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${active ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20 dark:bg-emerald-950/50 dark:text-emerald-300" : "bg-secondary text-muted-foreground"}`}>
+        <span className={`inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-semibold ${active ? "bg-emerald-50 text-emerald-700 ring-1 ring-emerald-600/20" : "bg-secondary text-muted-foreground"}`}>
           {active && <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" />}
           {active ? "Active trip" : trip.status === "closed" ? "Completed" : trip.status || "—"}
         </span>
