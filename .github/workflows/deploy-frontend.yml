@@ -34,6 +34,18 @@ jobs:
         env:
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
           VITE_GOOGLE_MAPS_MAP_ID: ${{ vars.VITE_GOOGLE_MAPS_MAP_ID }}
+          
+      - name: Verify AWS role ARN configuration
+        shell: bash
+        env:
+          ROLE_ARN: ${{ secrets.AWS_ROLE_ARN }}
+        run: |
+          if [ "$ROLE_ARN" = "arn:aws:iam::732986447390:role/RoadLynkFrontendGitHubDeployRole" ]; then
+            echo "AWS_ROLE_ARN matches expected role"
+          else
+            echo "AWS_ROLE_ARN is missing or does not match expected role"
+            exit 1
+          fi
   
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
