@@ -34,26 +34,7 @@ jobs:
         env:
           VITE_GOOGLE_MAPS_API_KEY: ${{ secrets.VITE_GOOGLE_MAPS_API_KEY }}
           VITE_GOOGLE_MAPS_MAP_ID: ${{ vars.VITE_GOOGLE_MAPS_MAP_ID }}
-      - name: Diagnose GitHub OIDC claims
-        uses: actions/github-script@v7
-        with:
-          script: |
-            const token = await core.getIDToken('sts.amazonaws.com');
-            const payload = JSON.parse(
-              Buffer.from(token.split('.')[1], 'base64url').toString()
-            );
-
-            core.info(JSON.stringify({
-              issuer: payload.iss,
-              audience: payload.aud,
-              subject: payload.sub,
-              repository: payload.repository,
-              ref: payload.ref,
-              event: payload.event_name
-            }, null, 2));
-
-            core.setFailed('OIDC diagnostic complete. Stopping before AWS authentication.');
-
+  
       - name: Configure AWS credentials
         uses: aws-actions/configure-aws-credentials@v4
         with:
