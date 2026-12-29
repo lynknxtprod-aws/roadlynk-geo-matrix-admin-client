@@ -10,25 +10,6 @@ const MAX_REASON = 1000;
 
 const hasReason = (deviation) => Boolean(deviation.reason?.trim());
 
-function formatOffRoute(meters) {
-  const value = Number(meters);
-  if (!Number.isFinite(value)) return "—";
-  return value >= 1000
-    ? `${(value / 1000).toLocaleString("en-IN", { maximumFractionDigits: 2 })} km off route`
-    : `${Math.round(value).toLocaleString("en-IN")} m off route`;
-}
-
-function timeAgo(value) {
-  const ms = Date.now() - new Date(value).getTime();
-  if (!Number.isFinite(ms) || ms < 0) return "";
-  const minutes = Math.round(ms / 60000);
-  if (minutes < 1) return "just now";
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.round(minutes / 60);
-  if (hours < 48) return `${hours} h ago`;
-  return `${Math.round(hours / 24)} days ago`;
-}
-
 function Field({ label, children }) {
   return (
     <div className="min-w-0">
@@ -54,17 +35,6 @@ function CopyButton({ value, label }) {
       <Copy className="size-3.5" />
     </button>
   );
-}
-
-/** Who saved the reason: the trip's driver by name, otherwise the role. */
-function updatedBy(deviation, trip) {
-  const role = deviation.reasonUpdatedByRole;
-  if (!role) return "—";
-  const driverId = trip.driver?._id ?? trip.driver?.id ?? trip.driverId;
-  if (role === "driver" && driverId && String(driverId) === String(deviation.reasonUpdatedById)) {
-    return `Driver · ${trip.driver?.driverName || trip.driver?.name || "trip driver"}`;
-  }
-  return role === "admin" ? "Admin" : "Driver";
 }
 
 function DeviationCard({ deviation, number, total, trip, tripId, onSaved }) {
@@ -109,10 +79,6 @@ function DeviationCard({ deviation, number, total, trip, tripId, onSaved }) {
           <h3 className="font-display text-sm font-semibold">
             Deviation {number} <span className="font-normal text-muted-foreground">of {total}</span>
           </h3>
-          <p className="mt-0.5 text-xs text-muted-foreground">
-            {formatDate(deviation.at)}
-            {timeAgo(deviation.at) ? ` · ${timeAgo(deviation.at)}` : ""}
-          </p>
         </div>
         {done ? (
           <span className="inline-flex items-center gap-1 rounded-full bg-emerald-50 px-2.5 py-1 text-xs font-semibold text-emerald-700">
@@ -125,13 +91,13 @@ function DeviationCard({ deviation, number, total, trip, tripId, onSaved }) {
         )}
       </header>
 
-      <dl className="mt-4 grid gap-4 sm:grid-cols-3">
-        <Field label="Distance from route">{formatOffRoute(deviation.distanceFromRouteMeters)}</Field>
-        <Field label="Location">
+      <dl className="mt-4 grid gap-4 sm:grid-cols-2">
+        <Field label="Time">{formatDate(deviation.at)}</Field>
+        <Field label="Coordinates">
           {location ? (
             <span className="inline-flex flex-wrap items-center gap-x-2 gap-y-1">
               <span className="font-mono text-xs tabular-nums">{coordinates}</span>
-              <CopyButton value={coordinates} label="Location" />
+              <CopyButton value={coordinates} label="Coordinates" />
               <a
                 href={`https://www.google.com/maps?q=${location.lat},${location.lng}`}
                 target="_blank"
@@ -145,28 +111,14 @@ function DeviationCard({ deviation, number, total, trip, tripId, onSaved }) {
             "—"
           )}
         </Field>
-        <Field label="Deviated at">{formatDate(deviation.at)}</Field>
       </dl>
 
       {done ? (
-        <div className="mt-4 rounded-lg bg-secondary/60 p-4">
-          <dl className="grid gap-4 sm:grid-cols-3">
-            <div className="sm:col-span-3">
-              <Field label="Reason">
-                <span className="whitespace-pre-wrap">{deviation.reason}</span>
-              </Field>
-            </div>
-            <Field label="Submitted at">{formatDate(deviation.reasonUpdatedAt)}</Field>
-            <Field label="Submitted by">{updatedBy(deviation, trip)}</Field>
-            <Field label="Submitted by (id)">
-              {deviation.reasonUpdatedById ? (
-                <span className="font-mono text-xs">{deviation.reasonUpdatedById}</span>
-              ) : (
-                "—"
-              )}
-            </Field>
-          </dl>
-        </div>
+        <dl className="mt-4 rounded-lg bg-secondary/60 p-4">
+          <Field label="Reason">
+            <span className="whitespace-pre-wrap">{deviation.reason}</span>
+          </Field>
+        </dl>
       ) : (
         <form onSubmit={submit} noValidate className="mt-4">
           <label className="block text-sm font-medium" htmlFor={`reason-${deviation.deviationId}`}>
@@ -197,10 +149,6 @@ function DeviationCard({ deviation, number, total, trip, tripId, onSaved }) {
         </form>
       )}
 
-      <p className="mt-4 text-[11px] text-muted-foreground">
-        Deviation id <span className="font-mono">{deviation.deviationId}</span>
-        <CopyButton value={deviation.deviationId} label="Deviation id" />
-      </p>
     </article>
   );
 }
