@@ -166,6 +166,8 @@ function mergeActiveTrip(previous, activeTrip) {
     routeStatus: pick("routeStatus"),
     enteredDealerLocation: pick("enteredDealerLocation"),
     unloadingCompleted: pick("unloadingCompleted"),
+    // The factory the truck returns to, and the km left to it (counted down by the server).
+    returnTrip: pick("returnTrip"),
     enteredDealerAt: pick("enteredDealerAt"),
     distanceTravelledMeters: pick("distanceTravelledMeters"),
     deviationCount: pick("deviationCount"),

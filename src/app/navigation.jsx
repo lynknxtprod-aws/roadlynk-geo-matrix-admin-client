@@ -40,6 +40,7 @@ export const PATHS = {
   truckNew: "/trucks/new",
   truckTrips: "/truck/trips",
   trip: "/trip",
+  activeTrips: "/trips/active",
 
   drivers: "/drivers",
   driverNew: "/drivers/new",

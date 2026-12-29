@@ -9,6 +9,7 @@ import {
   Handshake,
   IdCard,
   LogOut,
+  Navigation,
   Truck,
   X,
 } from "lucide-react";
@@ -36,7 +37,13 @@ function companyGroups() {
         link(PATHS.drivers, "Drivers", IdCard, [PATHS.drivers]),
       ],
     },
-    { label: "Operations", items: [link(PATHS.dcs, "Delivery challans", FileText, [PATHS.dcs])] },
+    {
+      label: "Operations",
+      items: [
+        link(PATHS.dcs, "Delivery challans", FileText, [PATHS.dcs]),
+        link(PATHS.activeTrips, "Active trips", Navigation, [PATHS.activeTrips]),
+      ],
+    },
   ];
 }
 

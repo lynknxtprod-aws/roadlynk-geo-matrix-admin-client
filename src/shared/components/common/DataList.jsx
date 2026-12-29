@@ -71,6 +71,8 @@ function Primary({ item, primary, icon: Icon }) {
  *   when the row or card itself is clicked (or focused and Enter pressed).
  * - `onTotal(total)` reports the record count, e.g. for a page header.
  * - `toolbar` is extra controls beside search (filters); change `resetKey` to go back to page 1.
+ * - `emptyState` → `{ icon?, title, description?, action? }` replaces the "No … yet" message when the
+ *   server returns nothing (e.g. when filters match nothing).
  */
 export function DataList({
   swrKey,
@@ -91,6 +93,7 @@ export function DataList({
   resetKey,
   onTotal,
   onOpen,
+  emptyState,
 }) {
   const searchRef = useRef(null);
   const storageKey = `list-view:${noun.many}`;
@@ -100,7 +103,13 @@ export function DataList({
   const [page, setPage] = useState(1);
   const [rowsPerPage, setRowsPerPage] = useState(ROWS_PER_PAGE_OPTIONS[0]);
 
-  useEffect(() => setPage(1), [resetKey]);
+  // A new resetKey (filters changed) goes back to page 1 in the same render, so no request
+  // is made for the old page number with the new filters.
+  const [lastResetKey, setLastResetKey] = useState(resetKey);
+  if (resetKey !== lastResetKey) {
+    setLastResetKey(resetKey);
+    setPage(1);
+  }
 
   const changeView = (next) => {
     setView(next);
@@ -181,6 +190,15 @@ export function DataList({
             Try again
           </button>
         }
+      />
+    );
+  } else if (total === 0 && emptyState) {
+    body = (
+      <EmptyState
+        icon={emptyState.icon ?? icon}
+        title={emptyState.title}
+        description={emptyState.description}
+        action={emptyState.action && <div className="mt-4">{emptyState.action}</div>}
       />
     );
   } else if (total === 0) {

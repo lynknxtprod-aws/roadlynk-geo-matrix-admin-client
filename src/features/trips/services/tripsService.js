@@ -24,6 +24,23 @@ export async function getTruckTripHistory(
   return response;
 }
 
+/** GET /companies/:companyId/trips/active: the company's active trips, newest first (limit up to 100). */
+export async function getActiveCompanyTrips(
+  companyId,
+  { page = 1, limit = TRIP_HISTORY_PAGE_SIZE, signal } = {},
+) {
+  const response = await api.get(`${companyUrl(companyId)}/trips/active`, {
+    params: { page, limit },
+    signal,
+  });
+  if (!Array.isArray(response?.trips) || !response?.pagination) {
+    throw new ApiError(
+      "The server returned an unexpected active trips response.",
+    );
+  }
+  return response;
+}
+
 export async function getTripDetails(
   companyId,
   tripId,
@@ -150,4 +167,29 @@ export async function uploadUnloadingPhoto(file) {
   const url = findPhotoUrl(body, API_BASE_URL || window.location.origin);
   if (!url) throw new Error("The photo uploaded, but the server did not return its link.");
   return url;
+}
+
+/**
+ * Saves the reason for one route deviation of a trip, through the driver-trip endpoint
+ * (it accepts admin tokens). Returns { tripId, deviationId, reason, reasonUpdatedAt,
+ * reasonUpdatedByRole, reasonUpdatedById }.
+ */
+export async function updateRouteDeviationReason(tripId, deviationId, reason) {
+  const response = await api.patch(
+    `/api/driver-trip/${encodeURIComponent(tripId)}/route-deviations/${encodeURIComponent(deviationId)}/reason`,
+    { reason },
+  );
+  return response?.data ?? response;
+}
+
+/**
+ * PATCH /companies/:companyId/trips/:tripId/return-factory with { factoryId }: sets the factory
+ * the truck returns to. The server works out the driving distance from the truck's last GPS
+ * point and returns { tripId, returnTrip: { _id, clientId, factoryName, location, distanceMeters } }.
+ */
+export async function updateReturnFactory(companyId, tripId, factoryId) {
+  return api.patch(
+    `${companyUrl(companyId)}/trips/${encodeURIComponent(tripId)}/return-factory`,
+    { factoryId },
+  );
 }

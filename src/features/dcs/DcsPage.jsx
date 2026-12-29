@@ -1,14 +1,14 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import useSWR from "swr";
-import { Eye, FileText } from "lucide-react";
+import { Eye, FileText, Plus, RotateCcw, SearchX } from "lucide-react";
 import { PATHS, ScopedLink, useGo, useScope } from "@/app/navigation.jsx";
-import { getClients } from "@/features/clients";
 import { DataList } from "@/shared/components/common/DataList.jsx";
 import { listButton } from "@/shared/components/common/ListStates.jsx";
 import { PageHeader } from "@/shared/components/common/PageHeader.jsx";
-import { SearchableSelect } from "@/shared/components/common/SearchableSelect.jsx";
-import { getDcs } from "./dcs.api.js";
+import { DcDateRangePicker, DcFilters, EMPTY_DC_FILTERS, hasDcFilters } from "./components/DcFilters.jsx";
+import { getDcFilterOptions, getDcs } from "./dcs.api.js";
 import { DC_STATUS_LABELS } from "./dcs.domain.js";
+import { defaultDateRange, rangePhrase, rangeToQuery } from "./dcs.dateRange.js";
 
 const SEARCH_FIELDS = [
   "dcNumber",
@@ -49,50 +49,86 @@ const COLUMNS = [
   },
 ];
 
-/** Every client of the company, for the filter (the API pages at 100). */
-async function getAllClients(companyId) {
-  const first = await getClients(companyId, { page: 1, limit: 100 });
-  const clients = [...first.clients];
-  for (let page = 2; page <= (first.pagination?.totalPages || 1); page += 1) {
-    clients.push(...(await getClients(companyId, { page, limit: 100 })).clients);
-  }
-  return clients;
-}
-
 export function DcsPage() {
   const { companyId } = useScope();
   const go = useGo();
-  const [clientId, setClientId] = useState("");
+  // Every visit starts on one day, today (00:00 to 23:59:59 IST), with no other filter.
+  const [range, setRange] = useState(defaultDateRange);
+  const [filters, setFilters] = useState(EMPTY_DC_FILTERS);
   const [total, setTotal] = useState();
-  const { data: clients = [] } = useSWR(["dc-client-filter", companyId], () => getAllClients(companyId));
+
+  // Filter options are fetched once per full page load and reused while moving around the app.
+  const {
+    data: filterOptions,
+    error: filterOptionsError,
+    isLoading: filterOptionsLoading,
+    mutate: retryFilterOptions,
+  } = useSWR(["dc-filter-options", companyId], () => getDcFilterOptions(companyId), {
+    revalidateIfStale: false,
+    revalidateOnFocus: false,
+    revalidateOnReconnect: false,
+  });
+
+  const query = useMemo(() => ({ ...rangeToQuery(range), ...filters }), [range, filters]);
+  const queryKey = JSON.stringify(query);
   const scopeOf = (dc) => ({ dcId: dc._id });
+  const filtered = hasDcFilters(filters);
+  const createButton = (
+    <button type="button" onClick={() => go(PATHS.dcNew)} className={listButton.add}>
+      <Plus className="size-4" strokeWidth={2.5} />
+      Create DC
+    </button>
+  );
 
   return (
     <section className="mx-auto max-w-7xl">
-      <PageHeader title="Delivery challans" description="Delivery challans for company dispatches" count={total} />
+      <PageHeader
+        title="Delivery challans"
+        description={`Delivery challans created ${rangePhrase(range)}`}
+        count={total}
+        countLabel="found"
+      >
+        <DcDateRangePicker range={range} onChange={setRange} />
+      </PageHeader>
+      <DcFilters
+        filters={filters}
+        onFiltersChange={setFilters}
+        options={filterOptions}
+        optionsLoading={filterOptionsLoading}
+        optionsError={filterOptionsError}
+        onRetryOptions={() => retryFilterOptions()}
+      />
       <DataList
-        swrKey={(page, limit) => ["dcs", companyId, page, limit, clientId]}
-        fetchPage={(page, limit) => getDcs(companyId, { page, limit, clientId: clientId || undefined })}
+        swrKey={(page, limit) => ["dcs", companyId, page, limit, queryKey]}
+        fetchPage={(page, limit) => getDcs(companyId, { page, limit, ...query })}
         itemsKey="dcs"
         searchFields={SEARCH_FIELDS}
-        searchPlaceholder="Search DC, route, truck or driver..."
+        searchPlaceholder="Search this page by DC, route, truck or driver..."
         noun={NOUN}
         icon={FileText}
         emptyDescription="Create a DC before dispatching a truck."
         onAdd={() => go(PATHS.dcNew)}
         addLabel="Create DC"
         onTotal={setTotal}
-        resetKey={clientId}
-        toolbar={
-          <div className="w-full lg:w-64">
-            <SearchableSelect
-              value={clientId}
-              onChange={setClientId}
-              placeholder="All clients"
-              searchPlaceholder="Find client…"
-              options={clients.map((client) => ({ value: client._id, label: `${client.clientName}${client.clientCode ? ` (${client.clientCode})` : ""}` }))}
-            />
-          </div>
+        resetKey={queryKey}
+        emptyState={
+          filtered
+            ? {
+                icon: SearchX,
+                title: "No DCs match these filters",
+                description: `Nothing was created ${rangePhrase(range)} for the chosen client, factory or truck.`,
+                action: (
+                  <button type="button" className={listButton.secondary} onClick={() => setFilters(EMPTY_DC_FILTERS)}>
+                    <RotateCcw className="size-3.5" />
+                    Clear filters
+                  </button>
+                ),
+              }
+            : {
+                title: `No DCs created ${rangePhrase(range)}`,
+                description: "Pick other dates at the top right, or create a DC.",
+                action: createButton,
+              }
         }
         primary={(dc) => ({ title: dc.dcNumber, href: PATHS.dc, scope: scopeOf(dc), subtitle: dc.client?.clientName })}
         columns={COLUMNS}

@@ -45,17 +45,61 @@ function distanceKm(...sources) {
 }
 
 /**
- * Km left back to the factory: the server's `backToFactoryDistanceMeters`, set when
- * unloading completes (driving distance from the last unloading point to the factory)
- * and counted down as the truck drives. Null until the server has calculated it.
+ * Where a truck goes after unloading: the server's `returnTrip`, filled when unloading
+ * completes (the trip's own factory) or when an admin picks another factory, with
+ * `distanceMeters` counted down as the truck drives. Reads both server shapes: the snapshot
+ * ({ factoryId, location: { lat, lng } }) and the trip document ({ _id, location: GeoJSON }).
+ * Null until the server has set it.
  */
-function backToFactoryKm(...sources) {
-  const meters = numberValue(...sources.map((source) => source?.backToFactoryDistanceMeters));
-  return meters === null ? null : meters / 1000;
+function readReturnTrip(...sources) {
+  for (const source of sources) {
+    const value = source?.returnTrip;
+    if (!value || typeof value !== "object") continue;
+    const meters = numberValue(value.distanceMeters);
+    return {
+      factoryId: value.factoryId ?? value._id ?? null,
+      factoryName: value.factoryName || null,
+      km: meters === null ? null : meters / 1000,
+    };
+  }
+  return null;
 }
 
-const hasBackToFactory = (source) =>
-  Boolean(source) && Object.hasOwn(source, "backToFactoryDistanceMeters");
+const returnFields = (returnTrip) => ({
+  backToFactoryKm: returnTrip?.km ?? null,
+  returnFactoryId: returnTrip?.factoryId ? String(returnTrip.factoryId) : null,
+  returnFactoryName: returnTrip?.factoryName ?? null,
+});
+
+/**
+ * Bag figures, same rules as the driver app (roadlynk-mobile-driver, services/unloading.ts):
+ * - `bagCount` is what is still on the truck: the server sets it to the DC's bags when the
+ *   DC is attached and subtracts every unloading from it.
+ * - each `unloadingRecords` entry with `bagsUnloaded > 0` is one unloading.
+ * - the trip's total is `totalBagCount`, or `bagCount` plus everything unloaded.
+ */
+function bagStats(trip) {
+  const records = Array.isArray(trip?.unloadingRecords)
+    ? trip.unloadingRecords.filter((record) => Number(record?.bagsUnloaded) > 0)
+    : [];
+  const bagsUnloaded = records.reduce((sum, record) => sum + Number(record.bagsUnloaded), 0);
+  const bagsRemaining = numberValue(trip?.bagCount);
+  const totalBags =
+    numberValue(trip?.totalBagCount) ??
+    (bagsRemaining === null ? null : bagsRemaining + bagsUnloaded);
+  return { bagsRemaining, totalBags, bagsUnloaded, unloadingCount: records.length };
+}
+
+const EMPTY_BAG_STATS = { bagsRemaining: null, totalBags: null, bagsUnloaded: 0, unloadingCount: 0 };
+
+const hasBagFields = (source) =>
+  Boolean(source) &&
+  (Object.hasOwn(source, "bagCount") ||
+    Object.hasOwn(source, "totalBagCount") ||
+    Object.hasOwn(source, "unloadingRecords"));
+
+// A message that carries `returnTrip` (even as null) replaces it; others keep what we had.
+const hasReturnTrip = (source) => Boolean(source) && Object.hasOwn(source, "returnTrip");
 
 function getTruckNumber(row) {
   return String(
@@ -218,7 +262,10 @@ export function normalizeWarRoomTruck(row, index) {
       row?.permittedKm,
       row?.permittedDistanceKm,
     ),
-    backToFactoryKm: backToFactoryKm(trip, row),
+    // One-way lane distance from the DC; the server sets permittedKm = sapKm + the client's zone km.
+    sapKm: numberValue(trip?.sapKm, trip?.approvedRoute?.sapKm, row?.sapKm),
+    ...returnFields(readReturnTrip(trip, row)),
+    ...(trip ? bagStats(trip) : EMPTY_BAG_STATS),
     unloadingCompleted:
       typeof trip?.unloadingCompleted === "boolean"
         ? trip.unloadingCompleted
@@ -463,12 +510,32 @@ export function mergeWarRoomTruckEvent(row, message) {
     tripDistanceKm: distance ?? (tripCleared ? null : row.tripDistanceKm),
     permittedDistanceKm:
       permittedDistance ?? (tripCleared ? null : row.permittedDistanceKm),
-    // A message that carries the key (even as null) replaces the value; others keep it.
-    backToFactoryKm: tripCleared
+    sapKm: tripCleared
       ? null
-      : hasBackToFactory(message) || hasBackToFactory(activeTrip)
-        ? backToFactoryKm(message, activeTrip)
-        : (row.backToFactoryKm ?? null),
+      : (numberValue(message?.sapKm, activeTrip?.sapKm, activeTrip?.approvedRoute?.sapKm) ??
+        row.sapKm ??
+        null),
+    // A message that carries the key (even as null) replaces the value; others keep it.
+    // Bag figures change only when the message carries the trip's bag fields.
+    ...(tripCleared
+      ? EMPTY_BAG_STATS
+      : hasBagFields(activeTrip)
+        ? bagStats(activeTrip)
+        : {
+            bagsRemaining: row.bagsRemaining ?? null,
+            totalBags: row.totalBags ?? null,
+            bagsUnloaded: row.bagsUnloaded ?? 0,
+            unloadingCount: row.unloadingCount ?? 0,
+          }),
+    ...(tripCleared
+      ? returnFields(null)
+      : hasReturnTrip(activeTrip) || hasReturnTrip(message)
+        ? returnFields(readReturnTrip(activeTrip, message))
+        : {
+            backToFactoryKm: row.backToFactoryKm ?? null,
+            returnFactoryId: row.returnFactoryId ?? null,
+            returnFactoryName: row.returnFactoryName ?? null,
+          }),
     unloadingCompleted,
     factoryName: tripCleared
       ? "Factory"
@@ -499,7 +566,7 @@ export function splitWarRoomTrucks(trucks) {
           : truck.permittedDistanceKm - truck.tripDistanceKm;
       toDealer.push({ ...truck, remainingKm });
     } else if (truck.unloadingCompleted === true) {
-      // Km left to the factory, straight from the server (backToFactoryDistanceMeters).
+      // Km left to the return factory, straight from the server (returnTrip.distanceMeters).
       toFactory.push({ ...truck, factoryScoreKm: truck.backToFactoryKm });
     }
   }

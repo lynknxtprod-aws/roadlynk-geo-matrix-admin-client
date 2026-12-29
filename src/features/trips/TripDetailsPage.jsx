@@ -6,6 +6,7 @@ import useSWR from "swr";
 import {
   ArrowLeft,
   Info,
+  Lock,
   X,
   Pause,
   Play,
@@ -20,6 +21,8 @@ import { TripMap } from "./TripMap.jsx";
 import { useTripLiveData } from "./useTripLiveData.js";
 import { readUnloadingRecords } from "./unloadingRecords.js";
 import { UnloadingEntryTab } from "./UnloadingEntryTab.jsx";
+import { RouteDeviationsTab } from "./RouteDeviationsTab.jsx";
+import { ReturnFactoryTab } from "./ReturnFactoryTab.jsx";
 import { TripInfoTab } from "./TripInfoTab.jsx";
 import { DetailRow, formatDate } from "./tripDetailsUi.jsx";
 import { setTripTab } from "@/app/store/uiSlice.js";
@@ -89,8 +92,10 @@ export function TripDetailsPage() {
     (loadedTrip) => {
       const closed = loadedTrip.status === "closed" || Boolean(loadedTrip.closedAt);
       setActiveTab(
-        savedTab === "unloading" && !closed
-          ? "unloading"
+        savedTab === "deviations"
+          ? "deviations"
+          : (savedTab === "unloading" || savedTab === "return") && !closed
+          ? savedTab
           : savedTab === "map" ||
               (savedTab !== "overview" && loadedTrip.status === "closed")
             ? "map"
@@ -195,10 +200,23 @@ export function TripDetailsPage() {
       ? orderedGpsPoints[playbackIndex]
       : null);
   const backTruckId = truckId || trip?.truck?._id;
-  const showingUnloading = activeTab === "unloading";
+  const showingUnloading = activeTab === "unloading" || activeTab === "return";
   useEffect(() => {
     if (isClosed && showingUnloading) setActiveTab("overview");
   }, [isClosed, showingUnloading]);
+
+  // Live updates carry only the deviation count, not the list: when the count goes past
+  // the list, reload the trip once for that count to fetch the new deviations.
+  const deviationList = trip?.routeDeviations;
+  const deviationTotal = Math.max(Number(trip?.deviationCount) || 0, deviationList?.length ?? 0);
+  const pendingReasons = (deviationList ?? []).filter((deviation) => !deviation.reason?.trim()).length;
+  const [fetchedForCount, setFetchedForCount] = useState(null);
+  useEffect(() => {
+    if (!deviationList || deviationTotal <= deviationList.length) return;
+    if (fetchedForCount === deviationTotal) return;
+    setFetchedForCount(deviationTotal);
+    void refreshMapData();
+  }, [deviationList, deviationTotal, fetchedForCount, refreshMapData]);
 
   return (
     <section className="mx-auto max-w-[1440px] space-y-5">
@@ -338,6 +356,35 @@ export function TripDetailsPage() {
                   Unloading
                 </TabButton>
               )}
+              {!isClosed && (
+                <TabButton
+                  active={activeTab === "return"}
+                  onClick={() => openTab("return")}
+                >
+                  <span className="inline-flex items-center gap-1.5">
+                    Return factory
+                    {trip?.unloadingCompleted !== true && (
+                      <Lock aria-label="Opens after unloading" className="size-3 text-muted-foreground" />
+                    )}
+                  </span>
+                </TabButton>
+              )}
+              <TabButton
+                active={activeTab === "deviations"}
+                onClick={() => openTab("deviations")}
+              >
+                <span className="inline-flex items-center gap-1.5">
+                  Route deviations
+                  {deviationTotal > 0 && (
+                    <span
+                      title={pendingReasons ? `${pendingReasons} need a reason` : "All have a reason"}
+                      className={`rounded-full px-1.5 py-0.5 text-[11px] font-semibold tabular-nums ${pendingReasons ? "bg-amber-100 text-amber-800" : "bg-secondary text-muted-foreground"}`}
+                    >
+                      {pendingReasons ? `${pendingReasons} / ${deviationTotal}` : deviationTotal}
+                    </span>
+                  )}
+                </span>
+              </TabButton>
             </nav>
           </div>
 
@@ -356,6 +403,24 @@ export function TripDetailsPage() {
               trip={trip}
               currentLocation={currentLocation}
               onSubmitted={() => void refreshMapData()}
+            />
+          )}
+
+          {activeTab === "return" && !isClosed && (
+            <ReturnFactoryTab
+              key={currentTripKey}
+              trip={trip}
+              companyId={companyId}
+              tripId={tripId}
+            />
+          )}
+
+          {activeTab === "deviations" && (
+            <RouteDeviationsTab
+              key={currentTripKey}
+              trip={trip}
+              tripId={tripId}
+              onSaved={() => void refreshMapData()}
             />
           )}
 

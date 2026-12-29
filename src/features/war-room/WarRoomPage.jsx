@@ -7,9 +7,14 @@ import {
   FileText,
   Factory,
   Info,
+  Gauge,
   MapPin,
+  Package,
+  PackageOpen,
   RefreshCw,
+  Route,
   Search,
+  ShieldCheck,
   Store,
   Truck,
   X,
@@ -17,7 +22,7 @@ import {
 
 import { useDispatch, useSelector } from "react-redux";
 import { PATHS, useGo } from "@/app/navigation.jsx";
-import { setTripTab, setWarRoomCompanyId } from "@/app/store/uiSlice.js";
+import { setTripTab, setWarRoomCompanyId, setWarRoomView } from "@/app/store/uiSlice.js";
 import { Button } from "@/shared/components/common/Button.jsx";
 import { SearchableSelect } from "@/shared/components/common/SearchableSelect.jsx";
 import { useFlipList } from "@/shared/hooks/useFlipList.js";
@@ -25,6 +30,8 @@ import { API_BASE_URL } from "@/shared/api/config.js";
 import { tokenStorage } from "@/shared/storage/tokenStorage.js";
 import { getCompanies } from "@/features/companies";
 import { getWarRoomSnapshot } from "./war-room.api.js";
+import { WarRoomMap } from "./components/WarRoomMap.jsx";
+import { WAR_ROOM_VIEWS, WarRoomViewTabs } from "./components/WarRoomViewTabs.jsx";
 import {
   formatWarRoomNumber,
   formatWarRoomTime,
@@ -219,7 +226,78 @@ function QueueColumn({ title, description, icon: Icon, tone, count, orderKey, ch
   );
 }
 
-function TruckCard({ truck, tone, from, to, score, fromIcon, toIcon, scoreLabel, onOpen }) {
+function formatCount(value) {
+  return Number.isFinite(value) ? value.toLocaleString("en-IN") : "—";
+}
+
+const formatKm = (value) => (Number.isFinite(value) ? `${formatWarRoomNumber(value)} km` : "—");
+
+/** The trip's distance limits: SAP km, permitted km, and the buffer between them. */
+function DistanceLimitsRow({ truck }) {
+  const { sapKm, permittedDistanceKm } = truck;
+  const bufferKm =
+    Number.isFinite(sapKm) && Number.isFinite(permittedDistanceKm) ? permittedDistanceKm - sapKm : null;
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-8 gap-y-2 border-t border-slate-100 pt-3 text-sm">
+      <p className="flex items-center gap-2 text-slate-600" title="One-way lane distance on the DC">
+        <Route className="size-4 text-slate-400" />
+        SAP km
+        <span className="font-bold tabular-nums text-slate-900">{formatKm(sapKm)}</span>
+      </p>
+      <p className="flex items-center gap-2 text-slate-600" title="Most the truck may travel on this trip">
+        <Gauge className="size-4 text-slate-400" />
+        Permitted km
+        <span className="font-bold tabular-nums text-slate-900">{formatKm(permittedDistanceKm)}</span>
+      </p>
+      <p className="flex items-center gap-2 text-slate-600" title="Permitted km minus SAP km">
+        <ShieldCheck className="size-4 text-slate-400" />
+        Buffer km
+        <span className={`font-bold tabular-nums ${bufferKm !== null && bufferKm < 0 ? "text-red-600" : "text-slate-900"}`}>
+          {formatKm(bufferKm)}
+        </span>
+      </p>
+    </div>
+  );
+}
+
+/** Unloading progress, shown on the cards in the single-queue views. */
+function BagStatsRow({ truck }) {
+  const { unloadingCount, bagsRemaining, totalBags } = truck;
+  const unloadedShare =
+    Number.isFinite(totalBags) && totalBags > 0 && Number.isFinite(bagsRemaining)
+      ? Math.min(100, Math.max(0, ((totalBags - bagsRemaining) / totalBags) * 100))
+      : null;
+
+  return (
+    <div className="mt-3 flex flex-wrap items-center gap-x-8 gap-y-2 border-t border-slate-100 pt-3 text-sm">
+      <p className="flex items-center gap-2 text-slate-600">
+        <PackageOpen className="size-4 text-slate-400" />
+        Times unloaded
+        <span className="font-bold tabular-nums text-slate-900">{formatCount(unloadingCount)}</span>
+      </p>
+      <p className="flex items-center gap-2 text-slate-600">
+        <Package className="size-4 text-slate-400" />
+        Bags remaining
+        <span className="font-bold tabular-nums text-slate-900">{formatCount(bagsRemaining)}</span>
+        <span className="text-slate-400">of {formatCount(totalBags)}</span>
+      </p>
+      {unloadedShare !== null && (
+        <div
+          className="ml-auto flex min-w-40 flex-1 items-center gap-2 sm:max-w-xs"
+          title={`${Math.round(unloadedShare)}% of bags unloaded`}
+        >
+          <div className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-100">
+            <div className="h-full rounded-full bg-slate-500" style={{ width: `${unloadedShare}%` }} />
+          </div>
+          <span className="text-xs tabular-nums text-slate-500">{Math.round(unloadedShare)}% unloaded</span>
+        </div>
+      )}
+    </div>
+  );
+}
+
+function TruckCard({ truck, tone, from, to, score, fromIcon, toIcon, scoreLabel, onOpen, detailed = false }) {
   const negative = score !== null && score < 0;
   const open = onOpen && truck.tripId ? () => onOpen(truck) : null;
   return (
@@ -252,15 +330,22 @@ function TruckCard({ truck, tone, from, to, score, fromIcon, toIcon, scoreLabel,
         scoreLabel={scoreLabel}
         tone={tone}
       />
+      {detailed && (
+        <>
+          <DistanceLimitsRow truck={truck} />
+          <BagStatsRow truck={truck} />
+        </>
+      )}
     </article>
   );
 }
 
-function DealerCard({ truck, onOpen }) {
+function DealerCard({ truck, onOpen, detailed }) {
   return (
     <TruckCard
       truck={truck}
       onOpen={onOpen}
+      detailed={detailed}
       tone={TONES.dealer}
       from={truck.factoryName}
       to={truck.dealerName || truck.dealerId || "Dealer unavailable"}
@@ -272,14 +357,15 @@ function DealerCard({ truck, onOpen }) {
   );
 }
 
-function FactoryCard({ truck, onOpen }) {
+function FactoryCard({ truck, onOpen, detailed }) {
   return (
     <TruckCard
       truck={truck}
       onOpen={onOpen}
+      detailed={detailed}
       tone={TONES.factory}
       from={truck.dealerName || truck.dealerId || "Dealer unavailable"}
-      to={truck.factoryName}
+      to={truck.returnFactoryName || truck.factoryName}
       score={truck.factoryScoreKm}
       fromIcon={MapPin}
       toIcon={Factory}
@@ -304,7 +390,7 @@ function StatCard({ label, children, icon: Icon }) {
 
 function matchesSearch(truck, query) {
   if (!query) return true;
-  return [truck.truckNumber, truck.driverName, truck.driverMobile, truck.dcNumber, truck.factoryName, truck.dealerName]
+  return [truck.truckNumber, truck.driverName, truck.driverMobile, truck.dcNumber, truck.factoryName, truck.returnFactoryName, truck.dealerName]
     .filter(Boolean)
     .some((value) => String(value).toLowerCase().includes(query));
 }
@@ -323,6 +409,9 @@ export function WarRoomPage() {
     (companyId) => dispatch(setWarRoomCompanyId(companyId)),
     [dispatch],
   );
+  const savedView = useSelector((state) => state.ui.warRoomView);
+  const view = WAR_ROOM_VIEWS.some((option) => option.key === savedView) ? savedView : "split";
+  const setView = useCallback((next) => dispatch(setWarRoomView(next)), [dispatch]);
   const [companySnapshots, setCompanySnapshots] = useState({});
   const [liveEventsByCompany, setLiveEventsByCompany] = useState({});
   const [eventCounts, setEventCounts] = useState({ location: 0 });
@@ -363,7 +452,9 @@ export function WarRoomPage() {
   const { data, error, isLoading, isValidating, mutate } = useSWR(
     snapshotKey,
     ([, companyId]) => getWarRoomSnapshot(companyId || undefined),
-    { revalidateOnFocus: false },
+    {
+      revalidateOnFocus: false,
+    },
   );
 
   const restTrucks = useMemo(
@@ -454,6 +545,14 @@ export function WarRoomPage() {
       all: [...split.toDealer, ...split.toFactory],
     };
   }, [visibleTrucks, search]);
+  // Map markers follow the search, like the queues do.
+  const mapTrucks = useMemo(
+    () => [
+      ...queues.toDealer.map((truck) => ({ ...truck, queue: "dealer" })),
+      ...queues.toFactory.map((truck) => ({ ...truck, queue: "factory" })),
+    ],
+    [queues.toDealer, queues.toFactory],
+  );
   const desiredSubscriptionIds = useMemo(
     () =>
       selectedCompanyId
@@ -628,6 +727,42 @@ export function WarRoomPage() {
     );
   };
 
+  const dealerQueue = (detailed) => (
+    <QueueColumn
+      title="To Dealer"
+      description="Outbound deliveries"
+      icon={Store}
+      tone={TONES.dealer}
+      count={queues.toDealer.length}
+      orderKey={queues.toDealer.map((truck) => truck.id).join("|")}
+      empty={search ? "No trucks match your search." : "No active, DC-attached trucks are ready for the dealer queue."}
+    >
+      {queues.toDealer.map((truck) => (
+        <div key={truck.id} data-flip-key={truck.id}>
+          <DealerCard truck={truck} onOpen={openTrip} detailed={detailed} />
+        </div>
+      ))}
+    </QueueColumn>
+  );
+
+  const factoryQueue = (detailed) => (
+    <QueueColumn
+      title="To Factory"
+      description="Inbound returns"
+      icon={Factory}
+      tone={TONES.factory}
+      count={queues.toFactory.length}
+      orderKey={queues.toFactory.map((truck) => truck.id).join("|")}
+      empty={search ? "No trucks match your search." : "No active, DC-attached trucks are waiting for factory return."}
+    >
+      {queues.toFactory.map((truck) => (
+        <div key={truck.id} data-flip-key={truck.id}>
+          <FactoryCard truck={truck} onOpen={openTrip} detailed={detailed} />
+        </div>
+      ))}
+    </QueueColumn>
+  );
+
   return (
     <section className="mx-auto max-w-[1600px]">
       <div className="mb-4 flex flex-wrap items-start justify-between gap-4">
@@ -761,39 +896,32 @@ export function WarRoomPage() {
             </StatCard>
           </div>
 
-          <div className="grid items-stretch gap-5 lg:grid-cols-2">
-            <QueueColumn
-              title="To Dealer"
-              description="Outbound deliveries"
-              icon={Store}
-              tone={TONES.dealer}
-              count={queues.toDealer.length}
-              orderKey={queues.toDealer.map((truck) => truck.id).join("|")}
-              empty={search ? "No trucks match your search." : "No active, DC-attached trucks are ready for the dealer queue."}
-            >
-              {queues.toDealer.map((truck) => (
-                <div key={truck.id} data-flip-key={truck.id}>
-                  <DealerCard truck={truck} onOpen={openTrip} />
-                </div>
-              ))}
-            </QueueColumn>
-
-            <QueueColumn
-              title="To Factory"
-              description="Inbound returns"
-              icon={Factory}
-              tone={TONES.factory}
-              count={queues.toFactory.length}
-              orderKey={queues.toFactory.map((truck) => truck.id).join("|")}
-              empty={search ? "No trucks match your search." : "No active, DC-attached trucks are waiting for factory return."}
-            >
-              {queues.toFactory.map((truck) => (
-                <div key={truck.id} data-flip-key={truck.id}>
-                  <FactoryCard truck={truck} onOpen={openTrip} />
-                </div>
-              ))}
-            </QueueColumn>
+          <div className="mb-4">
+            <WarRoomViewTabs
+              value={view}
+              onChange={setView}
+              counts={{
+                dealer: queues.toDealer.length,
+                factory: queues.toFactory.length,
+                map: mapTrucks.length,
+              }}
+            />
           </div>
+
+          {view === "split" && (
+            <div className="grid items-stretch gap-5 lg:grid-cols-2">
+              {dealerQueue(false)}
+              {factoryQueue(false)}
+            </div>
+          )}
+          {view === "dealer" && dealerQueue(true)}
+          {view === "factory" && factoryQueue(true)}
+          {view === "map" && (
+            <WarRoomMap
+              trucks={mapTrucks}
+              onOpenTrip={openTrip}
+            />
+          )}
         </>
       )}
     </section>

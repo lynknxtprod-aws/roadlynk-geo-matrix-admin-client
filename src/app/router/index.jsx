@@ -55,6 +55,7 @@ const TrucksPage = page(() => import("@/features/trucks/pages/TrucksPage/TrucksP
 const TruckFormPage = page(() => import("@/features/trucks/pages/TruckFormPage/TruckFormPage.jsx"), "TruckFormPage");
 const TruckTripsPage = page(() => import("@/features/trips/TruckTripsPage.jsx"), "TruckTripsPage");
 const TripDetailsPage = page(() => import("@/features/trips/TripDetailsPage.jsx"), "TripDetailsPage");
+const ActiveTripsPage = page(() => import("@/features/trips/ActiveTripsPage.jsx"), "ActiveTripsPage");
 
 const DriversPage = page(() => import("@/features/drivers/DriversPage.jsx"), "DriversPage");
 const DriverFormPage = page(() => import("@/features/drivers/DriverFormPage.jsx"), "DriverFormPage");
@@ -127,6 +128,7 @@ export function AppRouter() {
           <Route path={P.driverNew} element={<DriverFormPage />} />
           <Route path={P.dcs} element={<DcsPage />} />
           <Route path={P.dcNew} element={<DcFormPage />} />
+          <Route path={P.activeTrips} element={<ActiveTripsPage />} />
         </Route>
 
         <Route element={<RequireScope keys={["companyId", "truckId"]} />}>
