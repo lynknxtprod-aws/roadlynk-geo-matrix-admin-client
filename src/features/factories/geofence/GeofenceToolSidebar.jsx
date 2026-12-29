@@ -1,4 +1,4 @@
-import { Circle, MapPin, Maximize2, Minimize2, Minus, MousePointer2, Pentagon, Square, ZoomIn, ZoomOut } from "lucide-react";
+import { Check, Circle, MapPin, Maximize2, Minimize2, Minus, MousePointer2, Pentagon, Square, Undo2, ZoomIn, ZoomOut } from "lucide-react";
 
 import { ZONE_TYPES } from "./geofence.rules.js";
 
@@ -9,7 +9,7 @@ const DRAW_BUTTONS = [
 ];
 
 const HINTS = {
-  polygon: "Click to add points. Click the first point to close the shape.",
+  polygon: "Click to add points. Close the shape with Finish shape, the Enter key, or by clicking the first point.",
   rectangle: "Click one corner, then click the opposite corner.",
   circle: "Click the centre, move outwards, then click to set the radius.",
   move: "Drag a shape to move it.",
@@ -40,11 +40,42 @@ function ToolButton({ active, onClick, children, title, disabled = false, color 
 }
 
 /** Full-height tool sidebar on the right edge of the map. */
-export function GeofenceToolSidebar({ activeTab, counts, tool, onTool, disabled, onFactoryLocation, onZoomIn, onZoomOut, fullscreen, onToggleFullscreen }) {
+/** Shown while a polygon is being drawn: how many points, and how to close or undo. */
+function PolygonControls({ points, color, onFinish, onUndo }) {
+  const needed = Math.max(0, 3 - points);
+  return (
+    <div className="space-y-2 rounded-lg border p-3" style={{ borderColor: color }}>
+      <p className="text-xs font-semibold text-slate-800">
+        {points} {points === 1 ? "point" : "points"} placed
+      </p>
+      <p className="text-[11px] leading-snug text-slate-500">
+        {needed ? `Place ${needed} more ${needed === 1 ? "point" : "points"} to make a shape.` : "Ready to close."}
+      </p>
+      <button
+        type="button"
+        onClick={onFinish}
+        disabled={needed > 0}
+        className="flex h-10 w-full items-center justify-center gap-2 rounded-lg text-sm font-semibold text-white shadow-sm transition disabled:cursor-not-allowed disabled:opacity-40"
+        style={{ backgroundColor: color }}
+      >
+        <Check className="size-4" />Finish shape
+      </button>
+      <button
+        type="button"
+        onClick={onUndo}
+        disabled={points === 0}
+        className="flex h-9 w-full items-center justify-center gap-2 rounded-lg border border-slate-200 bg-white text-sm font-medium text-slate-800 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40"
+      >
+        <Undo2 className="size-4" />Undo last point
+      </button>
+    </div>
+  );
+}
+
+export function GeofenceToolSidebar({ activeTab, counts, tool, onTool, disabled, onFactoryLocation, onZoomIn, onZoomOut, fullscreen, onToggleFullscreen, polygonPoints = 0, onFinishPolygon, onUndoPolygonPoint }) {
   const zone = ZONE_TYPES[activeTab];
   const toggle = (next) => onTool(tool === next ? "" : next);
   const zoneCount = counts[activeTab];
-  const replacing = zone.max === 1 && zoneCount >= 1;
 
   return (
     <aside className="flex h-full w-60 flex-col border-l border-slate-200 bg-white/95 font-sans text-slate-900 shadow-xl backdrop-blur">
@@ -64,6 +95,9 @@ export function GeofenceToolSidebar({ activeTab, counts, tool, onTool, disabled,
               <Icon className="size-4" />{label}
             </ToolButton>
           ))}
+          {tool === "polygon" && (
+            <PolygonControls points={polygonPoints} color={zone.stroke} onFinish={onFinishPolygon} onUndo={onUndoPolygonPoint} />
+          )}
         </div>
 
         <div className="space-y-2">
@@ -101,9 +135,7 @@ export function GeofenceToolSidebar({ activeTab, counts, tool, onTool, disabled,
       </div>
 
       <p className="border-t border-slate-200 bg-slate-50 px-4 py-3 text-xs leading-snug text-slate-600">
-        {tool ? HINTS[tool] : replacing
-          ? `Drawing a new shape replaces the current ${zone.singular.toLowerCase()}.`
-          : `Choose a tool to add or change ${zone.label.toLowerCase()}.`}
+        {tool ? HINTS[tool] : `Choose a tool to add or change ${zone.label.toLowerCase()}.`}
       </p>
     </aside>
   );

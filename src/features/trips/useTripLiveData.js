@@ -169,6 +169,7 @@ function mergeActiveTrip(previous, activeTrip) {
     // The factory the truck returns to, and the km left to it (counted down by the server).
     returnTrip: pick("returnTrip"),
     enteredDealerAt: pick("enteredDealerAt"),
+    milestones: pick("milestones"),
     distanceTravelledMeters: pick("distanceTravelledMeters"),
     deviationCount: pick("deviationCount"),
     lastDeviationAt: pick("lastDeviationAt"),

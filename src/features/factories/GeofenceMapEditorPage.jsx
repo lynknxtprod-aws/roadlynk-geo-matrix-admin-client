@@ -38,7 +38,7 @@ function GeofenceEditor({ factory, point, onSave, saving }) {
   };
 
   const initial = useMemo(() => readGeofences(factory), [factory]);
-  const { ready, tool, setTool, zones, collectZones } = useGeofenceEditor({
+  const { ready, tool, setTool, zones, collectZones, polygonPoints, finishPolygon, undoPolygonPoint } = useGeofenceEditor({
     map,
     initial,
     activeTab,
@@ -46,6 +46,30 @@ function GeofenceEditor({ factory, point, onSave, saving }) {
   });
 
   const counts = useMemo(() => countZones(zones), [zones]);
+
+  const closePolygon = () => {
+    const result = finishPolygon();
+    if (result === "closed") dismiss();
+    else if (result === "invalid") showError("The shape's edges cross each other. Undo the last point and place it elsewhere.");
+    else showError("Place at least 3 points before finishing the shape.");
+  };
+
+  // Enter closes the polygon from anywhere on the page, not only when the map has focus.
+  useEffect(() => {
+    if (tool !== "polygon") return undefined;
+    const onKey = (event) => {
+      if (event.target.closest?.("input, textarea, select, [contenteditable]")) return;
+      if (event.key === "Enter") {
+        event.preventDefault();
+        closePolygon();
+      } else if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === "z") {
+        event.preventDefault();
+        undoPolygonPoint();
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  });
   const rules = useMemo(() => geofenceRules(counts), [counts]);
 
   const zoomBy = (delta) => {
@@ -62,13 +86,18 @@ function GeofenceEditor({ factory, point, onSave, saving }) {
     setTool("");
     const current = collectZones();
     const factoryShapes = current.filter((zone) => zone.zoneType === "factory").map((zone) => zone.shape);
-    const weighbridge = current.find((zone) => zone.zoneType === "weighbridge")?.shape ?? null;
+    const weighbridge = current.filter((zone) => zone.zoneType === "weighbridge").map((zone) => zone.shape);
     const missing = geofenceRules(countZones(current)).filter((rule) => !rule.ok);
+    const tooMany = missing.find((rule) => rule.tooMany);
+    if (tooMany) {
+      showError(`Remove some weighbridge zones: a factory can have ${tooMany.label.toLowerCase()}.`);
+      return;
+    }
     if (missing.length) {
       showError(`Add ${missing.map((rule) => rule.label.toLowerCase()).join(" and ")} before saving.`);
       return;
     }
-    if (![...factoryShapes, weighbridge].every(shapeIsValid)) {
+    if (![...factoryShapes, ...weighbridge].every(shapeIsValid)) {
       showError("One of the shapes is incomplete or invalid. Remove it and draw it again.");
       return;
     }
@@ -84,7 +113,7 @@ function GeofenceEditor({ factory, point, onSave, saving }) {
     <div className="mx-auto max-w-7xl space-y-5">
       <div>
         <h1 className="text-2xl font-extrabold tracking-tight text-slate-900">Geofences · {factory.factoryName}</h1>
-        <p className="mt-1 text-sm text-slate-600">Draw the factory zones and the weighbridge zone, then press ✓ to save them together.</p>
+        <p className="mt-1 text-sm text-slate-600">Draw the factory zones and the weighbridge zones, then press ✓ to save them together.</p>
       </div>
 
       <section className="overflow-hidden rounded-[6px] border border-slate-200">
@@ -135,12 +164,15 @@ function GeofenceEditor({ factory, point, onSave, saving }) {
               onZoomOut={() => zoomBy(-1)}
               fullscreen={fullscreen}
               onToggleFullscreen={toggleFullscreen}
+              polygonPoints={polygonPoints}
+              onFinishPolygon={closePolygon}
+              onUndoPolygonPoint={undoPolygonPoint}
             />
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-x-5 gap-y-2 border-t border-slate-200 px-4 py-3 text-xs text-slate-500">
           <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ backgroundColor: ZONE_TYPES.factory.fill }} />Factory zone</span>
-          <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ backgroundColor: ZONE_TYPES.weighbridge.fill }} />Weighbridge zone</span>
+          <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full" style={{ backgroundColor: ZONE_TYPES.weighbridge.fill }} />Weighbridge zones</span>
           <span className="inline-flex items-center gap-1.5"><span className="size-2 rounded-full bg-slate-600" />Factory GPS point</span>
         </div>
       </section>

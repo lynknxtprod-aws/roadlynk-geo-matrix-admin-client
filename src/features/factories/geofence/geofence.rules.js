@@ -10,13 +10,13 @@ export const ZONE_TYPES = {
   },
   weighbridge: {
     key: "weighbridge",
-    label: "Weighbridge",
+    label: "Weighbridge zones",
     singular: "Weighbridge zone",
     stroke: "#a21caf",
     fill: "#e879f9",
     min: 1,
-    // Drawing a new weighbridge replaces the existing one (see useGeofenceEditor).
-    max: 1,
+    // A factory can have several weighbridges; the backend takes up to 50 shapes.
+    max: 50,
   },
 };
 
@@ -32,9 +32,13 @@ export function geofenceRules(counts) {
     },
     {
       key: "weighbridge",
-      label: "One weighbridge zone",
-      ok: counts.weighbridge === ZONE_TYPES.weighbridge.max,
+      label: "At least one weighbridge zone",
+      ok: counts.weighbridge >= ZONE_TYPES.weighbridge.min,
     },
+    // Listed only once it is broken, so the checklist stays short.
+    ...(counts.weighbridge > ZONE_TYPES.weighbridge.max
+      ? [{ key: "weighbridge-max", label: `No more than ${ZONE_TYPES.weighbridge.max} weighbridge zones`, ok: false, tooMany: true }]
+      : []),
   ];
 }
 

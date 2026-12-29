@@ -11,6 +11,7 @@ import {
   UserRound,
 } from "lucide-react";
 
+import { TripMilestones } from "./TripMilestones.jsx";
 import { readUnloadingRecords } from "./unloadingRecords.js";
 import { DetailRow, formatDate, formatDistance, formatDuration, formatStatus } from "./tripDetailsUi.jsx";
 
@@ -175,6 +176,8 @@ export function TripInfoTab({ trip, currentLocation, isLive }) {
           />
         )}
       </div>
+
+      <TripMilestones milestones={trip.milestones} />
 
       <div className="grid items-start gap-4 md:grid-cols-2 xl:grid-cols-3">
         <Section icon={UserRound} title="Truck & Driver">

@@ -101,7 +101,7 @@ export function FactoryOverviewPage() {
   const geofences = readGeofences(factory);
   const zones = [
     ...geofences.factory.map((shape) => ({ zoneType: "factory", shape })),
-    ...(geofences.weighbridge ? [{ zoneType: "weighbridge", shape: geofences.weighbridge }] : []),
+    ...geofences.weighbridge.map((shape) => ({ zoneType: "weighbridge", shape })),
   ];
 
   if (isLoading) {
@@ -186,7 +186,7 @@ export function FactoryOverviewPage() {
               <Shapes className="size-6" />
             </span>
             <p className="mt-3 text-sm font-bold text-slate-900">No geofences yet</p>
-            <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">Draw the factory zones and the weighbridge zone on the map.</p>
+            <p className="mx-auto mt-1 max-w-sm text-xs text-slate-500">Draw the factory zones and the weighbridge zones on the map.</p>
           </div>
         ) : (
           <div className="grid gap-5 pt-4 lg:grid-cols-[minmax(0,1fr)_20rem]">

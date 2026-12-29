@@ -102,17 +102,16 @@ export function readGeofences(factory) {
     .flatMap((zone) => zone?.shapes ?? [])
     .map(normalizeShape)
     .filter(Boolean);
-  const weighbridge =
-    (geofences.weighbridge?.shapes ?? []).map(normalizeShape).find(Boolean) ?? null;
+  const weighbridge = (geofences.weighbridge?.shapes ?? []).map(normalizeShape).filter(Boolean);
   return { factory: factoryShapes, weighbridge };
 }
 
-/** Build the PUT /geofences body: one zone per factory shape, one weighbridge. */
+/** Build the PUT /geofences body: one zone per factory shape; every weighbridge shape in one zone. */
 export function buildGeofencesPayload({ factory, weighbridge }) {
   return {
     geofences: {
       factory: factory.map((shape) => ({ shapes: [shape] })),
-      weighbridge: { shapes: weighbridge ? [weighbridge] : [] },
+      weighbridge: { shapes: weighbridge },
     },
   };
 }

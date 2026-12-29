@@ -12,7 +12,7 @@ const SEARCH_FIELDS = ["factoryName", "factoryCode", (factory) => factory.addres
 const NOUN = { one: "factory", many: "factories" };
 const zoneCountOf = (factory) => {
   const geofences = readGeofences(factory);
-  return geofences.factory.length + (geofences.weighbridge ? 1 : 0);
+  return geofences.factory.length + geofences.weighbridge.length;
 };
 const placeOf = (factory) => [factory.address?.city, factory.address?.state].filter(Boolean).join(", ") || null;
 
